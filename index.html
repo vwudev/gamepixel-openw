@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Pixel World — P1 Web Prototype</title>
+<style>
+:root{color-scheme:dark;--ink:#1a1c2c;--panel:#22283a;--line:#50566b;--cream:#f4f1de;--green:#5fa84a}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:var(--cream);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;touch-action:none}
+#game{display:block;width:100vw;height:100dvh;image-rendering:pixelated;background:#18232b}
+#hud{position:fixed;inset:0;pointer-events:none}
+#debug{position:absolute;left:8px;top:7px;padding:5px 7px;background:#1a1c2cdd;border:1px solid #50566b;font-size:10px;line-height:1.45;color:#f4f1de}
+#prompt{position:absolute;left:50%;bottom:17%;transform:translateX(-50%);padding:7px 12px;background:#1a1c2cee;border:2px solid #686e7a;font-size:12px;display:none;white-space:nowrap}
+#progressWrap{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);width:150px;height:9px;background:#1a1c2c;border:1px solid #686e7a;display:none}
+#progress{height:100%;width:0;background:#5fa84a}
+#toast{position:absolute;right:12px;top:12px;padding:7px 10px;background:#1a1c2cee;border:1px solid #686e7a;opacity:0;transition:opacity .2s}
+.panel{pointer-events:auto;position:absolute;background:#1a1c2cf2;border:2px solid #686e7a;box-shadow:4px 4px 0 #0b0e17;padding:12px;max-width:min(440px,90vw)}
+.panel h3{margin:0 0 8px;color:#6bb552;font-size:14px}.panel p{font-size:12px;line-height:1.6;margin:8px 0}.panel button{font:inherit;color:#f4f1de;background:#343b50;border:1px solid #9aa0a8;padding:8px 12px}
+#inventory{right:12px;top:50%;transform:translateY(-50%);min-width:160px;display:none}
+#dialogue{left:50%;bottom:18px;transform:translateX(-50%);width:min(480px,92vw);display:none}
+#dialogue .hint{color:#9aa0a8;text-align:right;font-size:10px}
+#controls{position:absolute;inset:0;display:none}
+#stick{position:absolute;left:18px;bottom:20px;width:116px;height:116px;border-radius:50%;background:#686e7a88;border:3px solid #1a1c2c;pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border-radius:50%;background:#9aa0a8dd;border:3px solid #1a1c2c}
+.touchbtn{position:absolute;right:20px;width:64px;height:54px;background:#343b50e8;border:2px solid #1a1c2c;color:#f4f1de;font:12px monospace;pointer-events:auto;touch-action:none}
+#act{bottom:24px}#bag{bottom:88px}
+#help{position:absolute;right:10px;bottom:10px;padding:6px 8px;background:#1a1c2cbb;border:1px solid #50566b;font-size:10px;color:#c4c8d4}
+@media(pointer:coarse){#controls{display:block}#help{display:none}#prompt{bottom:22%}#progressWrap{bottom:18%}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="debug">PIXEL WORLD P1 · STARTER FOREST<br>Loading…</div>
+  <div id="toast"></div>
+  <div id="prompt"></div><div id="progressWrap"><div id="progress"></div></div>
+  <div id="inventory" class="panel"><h3>Bag / Inventory</h3><div id="items">(empty)</div><p style="color:#9aa0a8">Press I / Tab to close</p></div>
+  <div id="dialogue" class="panel"><h3 id="speaker">Elder Moss</h3><p id="line"></p><div class="hint">E / Space / Act · Continue</div></div>
+  <div id="controls"><div id="stick"><div id="knob"></div></div><button id="act" class="touchbtn">ACT</button><button id="bag" class="touchbtn">BAG</button></div>
+  <div id="help">WASD / Arrows: Move · E / Space: Interact · I / Tab: Bag</div>
+</div>
+<script>
+(() => {
+'use strict';
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+ctx.imageSmoothingEnabled=false;
+const $=id=>document.getElementById(id);
+const C={outline:'#1a1c2c',grassLight:'#5fa84a',grass:'#468c3c',grassDark:'#2f6b35',dirt:'#a8774a',dirtDark:'#7a5232',stone:'#9aa0a8',stoneDark:'#686e7a',wood:'#8a5a34',woodDark:'#5c3a22',leaf:'#6bb552',leafDark:'#34763a',skin:'#e8b98a',cloth:'#3b6fc4',clothDark:'#27478a',cream:'#f4f1de'};
+const TILE_W=64,TILE_H=32,MAP=24,SEED=1337;
+let W=640,H=360,dpr=1,last=0,elapsed=0,fps=0,frames=0,fpsTime=0;
+function resize(){const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.floor(innerWidth*d);canvas.height=Math.floor(innerHeight*d);canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(d,0,0,d,0,0);W=innerWidth;H=innerHeight;dpr=d;}
+addEventListener('resize',resize);resize();
+const iso=(x,y)=>({x:(x-y)*32,y:(x+y)*16});
+const hash=(x,y)=>{let n=(x*374761393+y*668265263+SEED*1442695041)|0;n=(n^(n>>>13))*1274126177;return (n^(n>>>16))>>>0;};
+let world=[],resources=[],decor=[],npc={x:14,y:14,name:'Elder Moss',lines:[
+'Welcome to the Starter Forest, traveler.',
+'Chop trees, mine rocks and pick berries. Everything you gather goes into your bag - press I to open it.',
+'The World Tree Hub lies beyond these woods, but the road is not open yet. Come back after the next update.'
+]};
+function randGen(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
+function cellPos(x,y){return iso(x,y);}
+function buildWorld(){
+ world=[];resources=[];decor=[];
+ for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){const h=hash(x,y);let type=Math.abs(x-y)<=1?'dirt':(h%17===0?'stone':(h%2?'grass':'grass2'));world.push({x,y,type});}
+ const rng=randGen(SEED),used=new Set(['12,12','14,14']);let counts={tree:8,rock:6,bush:6,decor:18};
+ function free(){for(let i=0;i<300;i++){let x=1+Math.floor(rng()*(MAP-2)),y=1+Math.floor(rng()*(MAP-2)),k=x+','+y;if(used.has(k))continue;if(Math.hypot(x-12,y-12)<3||Math.hypot(x-14,y-14)<3)continue;used.add(k);return{x,y};}return null;}
+ for(const [kind,count] of [['tree',8],['rock',6],['bush',6]])for(let i=0;i<count;i++){const p=free();if(p)resources.push({...p,kind,charges:kind==='bush'?2:3,max:kind==='bush'?2:3,respawn:0,action:kind==='tree'?1.5:kind==='rock'?2:1,collider:kind==='tree'?8:kind==='rock'?8:0});}
+ for(let i=0;i<18;i++){const p=free();if(p)decor.push({...p,kind:'tree'});}
+}
+buildWorld();
+const player={x:12,y:12,px:0,py:0,face:'down',walk:0,inventory:{},target:null,action:null,dialogue:false};
+function screenPos(x,y){const p=iso(x,y);const cam=iso(player.x,player.y);return{x:W/2+p.x-cam.x,y:H/2+p.y-cam.y+12};}
+function poly(points,fill,stroke=C.outline){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}}
+function tile(t){const p=screenPos(t.x,t.y),x=Math.round(p.x),y=Math.round(p.y);let fill=t.type==='dirt'?C.dirt:t.type==='stone'?C.stone:t.type==='grass2'?C.grass:C.grass;poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],fill);if(t.type==='dirt'){ctx.fillStyle=C.dirtDark;ctx.fillRect(x-1,y+10,3,2);}else{ctx.fillStyle=C.grassLight;ctx.fillRect(x-16,y-4,3,2);ctx.fillStyle=C.grassDark;ctx.fillRect(x+12,y+4,3,2);}}
+function pixel(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
+function spriteTree(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),base=Math.round(p.y);if(depleted){pixel(cx-5,base-10,5,8,C.wood);pixel(cx,base-10,5,8,C.woodDark);pixel(cx-5,base-12,10,2,C.dirt);return;}
+ pixel(cx-3,base-28,3,26,C.wood);pixel(cx,base-28,3,26,C.woodDark);
+ for(let yy=-18;yy<=18;yy+=4)for(let xx=-18;xx<=18;xx+=4)if(xx*xx+yy*yy<340){const n=hash(x*9+xx,y*9+yy)%9;pixel(cx+xx,base-48+yy,4,4,n===0?C.leaf:n<3?C.grass:C.leafDark);}
+ pixel(cx-19,base-48,4,4,C.outline);pixel(cx+16,base-48,4,4,C.outline);
+}
+function spriteRock(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);if(depleted){pixel(cx-8,b-5,7,4,C.stoneDark);pixel(cx+2,b-4,6,3,C.stone);}else{pixel(cx-11,b-9,22,9,C.stoneDark);pixel(cx-7,b-13,14,8,C.stone);pixel(cx-6,b-12,7,3,C.cream);}}
+function spriteBush(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);pixel(cx-11,b-9,22,8,C.leafDark);pixel(cx-6,b-13,13,8,C.leaf);if(!depleted){pixel(cx-5,b-12,2,2,C.cloth);pixel(cx+3,b-9,2,2,C.cloth);pixel(cx,b-15,2,2,C.cloth);}}
+function character(x,y,face,walk,main=C.cloth,dark=C.clothDark){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y),bob=walk?Math.floor(elapsed*10)%2:0;pixel(cx-4,b-13-bob,3,12,dark);pixel(cx+1,b-13+bob,3,12,dark);pixel(cx-5,b-2,4,2,C.woodDark);pixel(cx+1,b-2,4,2,C.woodDark);pixel(cx-5,b-27-bob,10,13+bob,main);pixel(cx+3,b-27-bob,2,12,dark);pixel(cx-4,b-36-bob,8,9,face==='up'?C.woodDark:C.skin);if(face!=='up'){pixel(cx-4,b-36-bob,8,3,C.woodDark);pixel(cx-2,b-31-bob,1,1,C.outline);pixel(cx+1,b-31-bob,1,1,C.outline);}pixel(cx-7,b-26,2,8,dark);pixel(cx+5,b-26,2,8,dark);}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232b';ctx.fillRect(0,0,W,H);
+ // Draw only visible tiles; stable painter order.
+ const tiles=world.slice().sort((a,b)=>(a.x+a.y)-(b.x+b.y));
+ for(const t of tiles){const p=screenPos(t.x,t.y);if(p.x>-50&&p.x<W+50&&p.y>-40&&p.y<H+40)tile(t);}
+ const objects=[...decor.map(o=>({...o,decorative:true})),...resources,npc,{x:player.x,y:player.y,isPlayer:true}].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
+ for(const o of objects){if(o.isPlayer){character(o.x,o.y,player.face,player.walk>0);continue;}if(o.name){character(o.x,o.y,'down',false,C.wood,C.woodDark);continue;}if(o.decorative||o.kind==='tree')spriteTree(o.x,o.y,!o.decorative&&o.charges===0);else if(o.kind==='rock')spriteRock(o.x,o.y,o.charges===0);else spriteBush(o.x,o.y,o.charges===0);}
+ // faint map edge
+ const corners=[[0,0],[23,0],[23,23],[0,23]].map(([x,y])=>screenPos(x,y));ctx.strokeStyle='#a8774a88';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(corners[0].x,corners[0].y-16);for(let i=1;i<4;i++)ctx.lineTo(corners[i].x+(i===1?32:i===2?0:-32),corners[i].y+(i===2?16:0));ctx.closePath();ctx.stroke();
+}
+const keys=new Set();let touchVec={x:0,y:0},actHeld=false;
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' ','tab'].includes(k))e.preventDefault();keys.add(k);if(!e.repeat){if(k==='e'||k===' ')interact();if(k==='i'||k==='tab')toggleBag();}});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+function moveInput(){let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0),y=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);if(!x&&!y){x=touchVec.x;y=touchVec.y;}let l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}return{x,y};}
+function distIso(a,b){const p=iso(a.x-b.x,a.y-b.y);return Math.hypot(p.x,p.y);}
+function nearest(){let list=[...resources.filter(r=>r.charges>0),npc];let best=null,d=Infinity;for(const o of list){const dd=distIso(player,o);if(dd<36&&dd<d){best=o;d=dd;}}return best;}
+function promptText(){const t=player.target;if(!t)return '';return t===npc?'Talk':t.kind==='tree'?'Chop tree':t.kind==='rock'?'Mine rock':'Pick berries';}
+function interact(){if(player.dialogue){advanceDialogue();return;}if(player.action)return;const t=player.target||nearest();if(!t)return;if(t===npc){openDialogue();return;}if(t.charges<=0)return;const label=t.kind==='tree'?'Chopping tree…':t.kind==='rock'?'Mining rock…':'Picking berries…';player.action={target:t,time:0,total:t.action,label};}
+function completeAction(a){const t=a.target;if(t.charges<=0)return;t.charges--;const item=t.kind==='tree'?'wood':t.kind==='rock'?'stone':'berries';player.inventory[item]=(player.inventory[item]||0)+1;toast('+1 '+item);if(t.charges===0)t.respawn=t.kind==='tree'?30:t.kind==='rock'?40:20;refreshBag();}
+function update(dt){elapsed+=dt;
+ for(const r of resources){if(r.charges===0&&r.respawn>0){r.respawn-=dt;if(r.respawn<=0){r.charges=r.max;r.respawn=0;}}}
+ if(!player.dialogue){const v=moveInput();if(player.action&&(Math.abs(v.x)+Math.abs(v.y))>0.05)player.action=null;
+ if(player.action){player.action.time+=dt;if(player.action.time>=player.action.total){const a=player.action;player.action=null;completeAction(a);}}
+ else if(Math.abs(v.x)+Math.abs(v.y)>0.02){const speed=96,dx=v.x*speed*dt,dy=v.y*.5*speed*dt;let nx=player.x+dx/32,ny=player.y+dy/16;
+ // Keep feet inside the diamond boundary and block tree/rock footprints.
+ nx=Math.max(0.7,Math.min(22.3,nx));ny=Math.max(0.7,Math.min(22.3,ny));
+ const blocked=[...resources.filter(r=>r.kind!=='bush'&&r.charges>0),...decor];for(const o of blocked){if(distIso({x:nx,y:ny},o)<13){nx=player.x;ny=player.y;break;}}
+ player.x=nx;player.y=ny;player.walk+=dt;if(v.y<-.05)player.face='up';else if(v.y>.05)player.face='down';else if(v.x<-.05)player.face='left';else if(v.x>.05)player.face='right';
+ }else player.walk=0;
+ }
+ player.target=nearest();
+ const a=player.action;$('prompt').style.display=(a||player.target)&&!player.dialogue?'block':'none';$('prompt').textContent=a?a.label:((isCoarse?'':'[E] ')+promptText());
+ $('progressWrap').style.display=a?'block':'none';$('progress').style.width=a?Math.min(100,a.time/a.total*100)+'%':'0%';
+ draw();
+ frames++;fpsTime+=dt;if(fpsTime>=.5){fps= Math.round(frames/fpsTime);frames=0;fpsTime=0;}
+ $('debug').innerHTML=`PIXEL WORLD P1 · STARTER FOREST<br>Tile 64×32 · ${W}×${H} · ${fps} FPS`;
+}
+let bagOpen=false;function toggleBag(){bagOpen=!bagOpen;$('inventory').style.display=bagOpen?'block':'none';refreshBag();}
+function refreshBag(){const entries=Object.entries(player.inventory);$('items').innerHTML=entries.length?entries.map(([k,v])=>`<div style="padding:4px 0;border-bottom:1px solid #50566b">${k[0].toUpperCase()+k.slice(1)} <b style="float:right">×${v}</b></div>`).join(''):'(empty)';}
+let toastTimer;function toast(s){const e=$('toast');e.textContent=s;e.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.opacity=0,1800);}
+let dialogueIndex=0;function openDialogue(){player.dialogue=true;dialogueIndex=0;$('speaker').textContent=npc.name;$('line').textContent=npc.lines[0];$('dialogue').style.display='block';}
+function advanceDialogue(){dialogueIndex++;if(dialogueIndex>=npc.lines.length){player.dialogue=false;$('dialogue').style.display='none';}else $('line').textContent=npc.lines[dialogueIndex];}
+const isCoarse=matchMedia('(pointer:coarse)').matches;
+const stick=$('stick'),knob=$('knob');let stickPointer=null;
+function setStick(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=38,l=Math.hypot(dx,dy),s=l>max?max/l:1;touchVec={x:dx*s/max,y:dy*s/max};knob.style.left=`calc(50% + ${dx*s}px)`;knob.style.top=`calc(50% + ${dy*s}px)`;}
+stick.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);setStick(e);});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)setStick(e);});
+function releaseStick(e){if(e.pointerId===stickPointer){stickPointer=null;touchVec={x:0,y:0};knob.style.left='50%';knob.style.top='50%';}}
+stick.addEventListener('pointerup',releaseStick);stick.addEventListener('pointercancel',releaseStick);
+$('act').addEventListener('pointerdown',e=>{e.preventDefault();interact();});
+$('bag').addEventListener('pointerdown',e=>{e.preventDefault();toggleBag();});
+let lastTap=0;canvas.addEventListener('pointerdown',e=>{if(!isCoarse)return;const now=Date.now();if(now-lastTap<280)interact();lastTap=now;});
+function loop(t){const dt=Math.min((t-last)/1000||0,0.05);last=t;update(dt);requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
