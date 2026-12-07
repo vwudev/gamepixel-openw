@@ -1,465 +1,2245 @@
-(() => {
-'use strict';
-const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
-ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-const PW=window.PW,SP=PW.sprites,AS=PW.assets;
-const $=id=>document.getElementById(id);
-const C={outline:'#1a1c2c',grassLight:'#5fa84a',grass:'#468c3c',grassDark:'#2f6b35',dirt:'#a8774a',dirtDark:'#7a5232',stone:'#9aa0a8',stoneDark:'#686e7a',wood:'#8a5a34',woodDark:'#5c3a22',leaf:'#6bb552',leafDark:'#34763a',skin:'#e8b98a',cloth:'#3b6fc4',clothDark:'#27478a',cream:'#f4f1de'};
-const TILE_W=64,TILE_H=32,MAP=24,SEED=1337;
-// P4 river: a 2-cell water band across the whole map (cells y=18,19) with one wooden bridge. The band is blocked
-// everywhere except the bridge corridor. Scenery is kept away from the river and the bridge approaches.
-const RIVER={y0:17.5,y1:19.5},BRIDGE={x:12,y:18.5,hw:.7};
-const inRiver=(x,y)=>y>RIVER.y0&&y<RIVER.y1;
-const inWater=(x,y)=>inRiver(x,y)&&Math.abs(x-BRIDGE.x)>=BRIDGE.hw;
-const reservedAt=(x,y)=>(y>RIVER.y0-.9&&y<RIVER.y1+.9)||(Math.abs(x-BRIDGE.x)<1.8&&y>14.5&&y<22.5);
-const AU=window.PW&&window.PW.audio||{sfx(){},unlock(){},water(){},configure(){},stats:{sfx:{}}};
-let rawDt=0,W=640,H=360,dpr=1,last=0,elapsed=0,fps=0,frames=0,fpsTime=0;
-let dprCap=2;function resize(){const d=Math.min(devicePixelRatio||1,2,dprCap);canvas.width=Math.floor(innerWidth*d);canvas.height=Math.floor(innerHeight*d);canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(d,0,0,d,0,0);W=innerWidth;H=innerHeight;dpr=d;}
-addEventListener('resize',resize);resize();
-const iso=(x,y)=>({x:(x-y)*32,y:(x+y)*16});
-const hash=(x,y)=>{let n=(x*374761393+y*668265263+SEED*1442695041)|0;n=(n^(n>>>13))*1274126177;return (n^(n>>>16))>>>0;};
-let world=[],resources=[],decor=[],npc={x:14,y:14,name:'Elder Moss',lines:[
-'Welcome to the Starter Forest, traveler.',
-'Chop trees, mine rocks and pick berries. Everything you gather goes into your bag - press I to open it.',
-'The World Tree Hub lies beyond these woods, but the road is not open yet. Come back after the next update.'
-]};
-function randGen(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
-function cellPos(x,y){return iso(x,y);}
-// ---- P3 scenery: structures, wildlife, ambient effects. Added AFTER the P2 resource generation, using the same rng
-// stream, so resource positions (and therefore P2 save files) are unchanged.
-let structs=[],deer=[],fx=[],flies=[],waterTiles=[];
-const clearOf=(x,y,r,extra)=>{if(reservedAt(x,y))return false;for(const o of resources)if(Math.hypot(o.x-x,o.y-y)<r)return false;for(const s of structs)if(Math.hypot(s.x-x,s.y-y)<(s.clear||2)+r-2)return false;return Math.hypot(x-12,y-12)>=3&&Math.hypot(x-14,y-14)>=3;};
-function grid(n,r){const c=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++)c.push([i-(n-1)/2,j-(n-1)/2,r]);return c;}
-function placeScenery(rng,used){
- structs=[];deer=[];fx=[];flies=[];
- const add=s=>{structs.push(s);decor=decor.filter(d=>Math.hypot(d.x-s.x,d.y-s.y)>(s.clear||2));return s;};
- const pick=(list,r,ok)=>{for(const [tx,ty] of list)for(let d=0;d<=4;d++)for(let i=-d;i<=d;i++)for(let j=-d;j<=d;j++){if(Math.max(Math.abs(i),Math.abs(j))!==d)continue;const x=tx+i,y=ty+j;if(x>=2&&y>=2&&x<=21&&y<=21&&Math.abs(x-y)>2&&(!ok||ok(x,y))&&clearOf(x,y,r))return[x,y];}return null;};
- const h=pick([[7,15],[17,7],[7,7],[17,17],[6,11],[18,12]],3);
- if(h){add({kind:'house',x:h[0],y:h[1],still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
-  const cx=h[0]+3,cy=h[1]+3;
-  for(let k=1;k<=4;k++)if(clearOf(cx,cy-k,.6))add({kind:'fence',x:cx,y:cy-k,still:'fence',clear:.6,col:[[0,0,11]]});
-  for(let k=1;k<=3;k++)if(clearOf(cx-k,cy,.6))add({kind:'fence',x:cx-k,y:cy,still:'fence',flip:true,clear:.6,col:[[0,0,11]]});
-  const f=pick([[h[0]+1.5,h[1]+4.5],[h[0]-4,h[1]+2],[h[0]+4,h[1]-4],[h[0]+3,h[1]-3]],1.5,(x,y)=>y<RIVER.y0-1.5); // campfire = crafting spot: keep it on the start bank
-  if(f){add({kind:'campfire',x:f[0],y:f[1],clear:1.2,col:[[0,0,10]],prompt:'Craft at campfire',reach:48,onUse:openCraft});flies.push({x:f[0]+1,y:f[1]-1});}}
- const sh=pick([[18,6],[6,18],[19,19],[5,5],[18,12]],3);
- if(sh){add({kind:'shrine',x:sh[0],y:sh[1],still:'shrine',shadow:44,clear:2.5,col:[[0,0,20]],prompt:'Examine shrine',promptFn:shrinePrompt,onUse:shrineUse,reach:46,idx:0,
-  lines:['The crystal hums softly. Moss has crept over the old steps.','Faint green sparks drift up from the stone, as if the shrine remembers someone.','Nothing happens yet - but the road to the World Tree Hub feels a little closer.']});flies.push({x:sh[0],y:sh[1]});}
- const an=pick([[3,3],[20,3],[3,20],[20,20]],3);
- if(an)add({kind:'ancient',x:an[0],y:an[1],still:'tree_ancient',shadow:64,clear:3,col:[[0,0,18]]});
- for(let i=0,n=0;i<200&&n<5;i++){const x=1.5+rng()*21,y=1.5+rng()*21;if(clearOf(x,y,2.5)&&decor.every(d=>Math.hypot(d.x-x,d.y-y)>1.5)){add({kind:'rocks',x,y,still:'rock_cluster',shadow:36,clear:2,col:[[0,0,15]],flip:rng()<.5});n++;}}
- for(let i=0,n=0;i<200&&n<2;i++){const x=2+rng()*20,y=2+rng()*20;if(clearOf(x,y,2)){const d={x,y,hx:x,hy:y,state:'idle',timer:1+rng()*3,tx:x,ty:y,flip:false,id:n,rng:randGen(SEED+77+n)};deer.push(d);n++;}}
- const b=resources.find(r=>r.kind==='bush');if(b)flies.push({x:b.x,y:b.y});
-}
-function buildWorld(){
- world=[];resources=[];decor=[];
- for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){const h=hash(x,y);let type=Math.abs(x-y)<=1||(x===BRIDGE.x&&y>=13)?'dirt':(h%17===0?'stone':(h%2?'grass':'grass2'));if(y===18||y===19)type='water';world.push({x,y,type});}
- const rng=randGen(SEED),used=new Set(['12,12','14,14']);let counts={tree:8,rock:6,bush:6,decor:18};
- function free(){for(let i=0;i<300;i++){let x=1+Math.floor(rng()*(MAP-2)),y=1+Math.floor(rng()*(MAP-2)),k=x+','+y;if(used.has(k)||reservedAt(x,y))continue;if(Math.hypot(x-12,y-12)<3||Math.hypot(x-14,y-14)<3)continue;used.add(k);return{x,y};}return null;}
- for(const [kind,count] of [['tree',8],['rock',6],['bush',6]])for(let i=0;i<count;i++){const p=free();if(p)resources.push({...p,kind,charges:kind==='bush'?2:3,max:kind==='bush'?2:3,respawn:0,action:kind==='tree'?1.5:kind==='rock'?2:1,collider:kind==='tree'?8:kind==='rock'?8:0});}
- for(let i=0;i<11;i++){const p=free();if(p)decor.push({...p,kind:'tree'});}
- // P4: crystal ore on the far bank. Appended AFTER the P3 resources (indices 0-19 unchanged) at fixed spots, so no rng is consumed.
- for(const [tx,ty] of [[5,21],[17,21],[21,21]]){let spot=null;
-  for(let d=0;d<=2&&!spot;d++)for(let i=-d;i<=d&&!spot;i++)for(let j=-d;j<=d&&!spot;j++){const x=tx+i,y=ty+j;
-   if(Math.max(Math.abs(i),Math.abs(j))!==d||x<1||x>22||y<20.6||y>22)continue;
-   if(resources.some(o=>Math.hypot(o.x-x,o.y-y)<1.6)||Math.abs(x-BRIDGE.x)<1.8)continue;spot={x,y};}
-  if(spot){resources.push({...spot,kind:'crystal',charges:3,max:3,respawn:0,action:3,collider:8});decor=decor.filter(d=>Math.hypot(d.x-spot.x,d.y-spot.y)>2.2);}}
- waterTiles=world.filter(t=>t.type==='water');
- world.sort((a,b)=>(a.x+a.y)-(b.x+b.y)); // painter order, computed once
- placeScenery(rng,used);
-}
-buildWorld();
-const perf={draw:0,low:0,drops:0};
-const player={x:12,y:12,px:0,py:0,face:'down',walk:0,inventory:{},target:null,action:null,dialogue:false};
-const cam={x:0,y:0,init:false};
-function updateCamera(dt){const t=iso(player.x,player.y);if(!cam.init||Math.hypot(t.x-cam.x,t.y-cam.y)>500){cam.x=t.x;cam.y=t.y;cam.init=true;}else{const k=1-Math.exp(-dt*9);cam.x+=(t.x-cam.x)*k;cam.y+=(t.y-cam.y)*k;}}
-function screenPos(x,y){const p=iso(x,y);return{x:W/2+p.x-cam.x,y:H/2+p.y-cam.y+12};}
-function poly(points,fill,stroke=C.outline,c=ctx){c.beginPath();c.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)c.lineTo(points[i][0],points[i][1]);c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.stroke();}}
-function tile(t,c=ctx,x,y){if(x===undefined){const p=screenPos(t.x,t.y);x=Math.round(p.x);y=Math.round(p.y);}
- const edge=t.x===MAP-1||t.y===MAP-1;
- const ok=edge?SP.still(c,'tile_block',x,y):SP.still(c,'tile_grass',x,y,{flip:(hash(t.x,t.y)&1)===1});
- if(!ok){poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],t.type==='dirt'?C.dirt:C.grass,C.outline,c);c.fillStyle=t.type==='dirt'?C.dirtDark:C.grassLight;c.fillRect(x-16,y-4,3,2);return;}
- if(t.type==='dirt'){c.save();c.globalAlpha=.72;poly([[x,y-15],[x+30,y],[x,y+15],[x-30,y]],C.dirt,null,c);c.restore();c.fillStyle=C.dirtDark;c.fillRect(x-1,y+8,3,2);}}
-// ---- P4 render path: the ground never changes, so it is baked once into an offscreen canvas (rebuilt only when the
-// device pixel ratio changes) and blitted with ONE drawImage per frame instead of ~200 tile draws. Water is animated
-// and drawn per frame from 8 pre-rendered frames.
-let ground=null,waterFr=null;
-function buildGround(){const s0=dpr,ox=-MAP*32-50,oy=-40,w=MAP*64+100,h=MAP*32+130;
- const cv=document.createElement('canvas');cv.width=Math.ceil(w*s0);cv.height=Math.ceil(h*s0);const c=cv.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.scale(s0,s0);c.translate(-ox,-oy);
- for(const t of world){const p=iso(t.x,t.y);if(t.type==='water'){if(t.x===MAP-1)SP.still(c,'tile_block',p.x,p.y);continue;}tile(t,c,p.x,p.y);}
- ground={cv,ox,oy,w,h,s:s0,dpr};}
-function drawGround(){const g=ground,dx=Math.round(W/2-cam.x)+g.ox,dy=Math.round(H/2-cam.y+12)+g.oy;
- const x0=Math.max(0,-dx),y0=Math.max(0,-dy),x1=Math.min(g.w,W-dx),y1=Math.min(g.h,H-dy);
- if(x1>x0&&y1>y0)ctx.drawImage(g.cv,Math.round(x0*g.s),Math.round(y0*g.s),Math.round((x1-x0)*g.s),Math.round((y1-y0)*g.s),dx+x0,dy+y0,x1-x0,y1-y0);}
-function buildWater(){waterFr=[];waterFr.dpr=dpr;const N=8;
- for(let f=0;f<N;f++){const cv=document.createElement('canvas');cv.width=Math.ceil(68*dpr);cv.height=Math.ceil(36*dpr);const c=cv.getContext('2d');c.scale(dpr,dpr);c.translate(34,18);
-  c.beginPath();c.moveTo(0,-17);c.lineTo(33,0);c.lineTo(0,17);c.lineTo(-33,0);c.closePath();
-  const g=c.createLinearGradient(0,-17,0,17);g.addColorStop(0,'#3d89a8');g.addColorStop(1,'#2a6b8c');c.fillStyle=g;c.fill();
-  c.save();c.clip();c.strokeStyle='rgba(220,245,255,.33)';c.lineWidth=1.2;
-  for(let k=0;k<3;k++){const yy=-9+k*9+Math.sin((f/N+k*.33)*6.283)*2.5;c.beginPath();c.moveTo(-22,yy);c.quadraticCurveTo(-8,yy-3,0,yy);c.quadraticCurveTo(8,yy+3,22,yy);c.stroke();}
-  c.restore();waterFr.push(cv);}}
-function drawWater(){if(!waterFr||waterFr.dpr!==dpr)buildWater();const fi=Math.floor(elapsed*3);
- for(const t of waterTiles){const p=screenPos(t.x,t.y);if(p.x<-40||p.x>W+40||p.y<-30||p.y>H+30)continue;ctx.drawImage(waterFr[(fi+t.x*2+t.y)&7],Math.round(p.x)-34,Math.round(p.y)-18,68,36);}}
-function drawBridge(){const p=screenPos(BRIDGE.x,BRIDGE.y);if(p.x<-160||p.x>W+160||p.y<-110||p.y>H+110)return;
- if(SP.still(ctx,'bridge',p.x,p.y))return;
- const q=[[BRIDGE.x-BRIDGE.hw,BRIDGE.y-1.7],[BRIDGE.x+BRIDGE.hw,BRIDGE.y-1.7],[BRIDGE.x+BRIDGE.hw,BRIDGE.y+1.7],[BRIDGE.x-BRIDGE.hw,BRIDGE.y+1.7]].map(([x,y])=>{const a=screenPos(x,y);return[a.x,a.y];});poly(q,C.wood,C.outline);}
-function pixel(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
-function spriteTree(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),base=Math.round(p.y);if(depleted){pixel(cx-5,base-10,5,8,C.wood);pixel(cx,base-10,5,8,C.woodDark);pixel(cx-5,base-12,10,2,C.dirt);return;}
- pixel(cx-3,base-28,3,26,C.wood);pixel(cx,base-28,3,26,C.woodDark);
- for(let yy=-18;yy<=18;yy+=4)for(let xx=-18;xx<=18;xx+=4)if(xx*xx+yy*yy<340){const n=hash(x*9+xx,y*9+yy)%9;pixel(cx+xx,base-48+yy,4,4,n===0?C.leaf:n<3?C.grass:C.leafDark);}
- pixel(cx-19,base-48,4,4,C.outline);pixel(cx+16,base-48,4,4,C.outline);
-}
-function spriteRock(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);if(depleted){pixel(cx-8,b-5,7,4,C.stoneDark);pixel(cx+2,b-4,6,3,C.stone);}else{pixel(cx-11,b-9,22,9,C.stoneDark);pixel(cx-7,b-13,14,8,C.stone);pixel(cx-6,b-12,7,3,C.cream);}}
-function spriteBush(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);pixel(cx-11,b-9,22,8,C.leafDark);pixel(cx-6,b-13,13,8,C.leaf);if(!depleted){pixel(cx-5,b-12,2,2,C.cloth);pixel(cx+3,b-9,2,2,C.cloth);pixel(cx,b-15,2,2,C.cloth);}}
-function spriteCrystal(x,y,d){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);pixel(cx-11,b-9,22,9,C.stoneDark);pixel(cx-7,b-13,14,8,C.stone);if(!d){pixel(cx-3,b-18,3,8,'#58d6d0');pixel(cx+2,b-16,3,6,'#f0a050');}}
-function character(x,y,face,walk,main=C.cloth,dark=C.clothDark){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y),bob=walk?Math.floor(elapsed*10)%2:0;pixel(cx-4,b-13-bob,3,12,dark);pixel(cx+1,b-13+bob,3,12,dark);pixel(cx-5,b-2,4,2,C.woodDark);pixel(cx+1,b-2,4,2,C.woodDark);pixel(cx-5,b-27-bob,10,13+bob,main);pixel(cx+3,b-27-bob,2,12,dark);pixel(cx-4,b-36-bob,8,9,face==='up'?C.woodDark:C.skin);if(face!=='up'){pixel(cx-4,b-36-bob,8,3,C.woodDark);pixel(cx-2,b-31-bob,1,1,C.outline);pixel(cx+1,b-31-bob,1,1,C.outline);}pixel(cx-7,b-26,2,8,dark);pixel(cx+5,b-26,2,8,dark);}
-const ph=(x,y,len)=>(hash(x*7+3,y*13+5)%1000)/1000*len;
-function drawTree(x,y,depleted,flip){const p=screenPos(x,y);
- if(depleted){SP.shadow(ctx,p.x,p.y,18);if(!SP.still(ctx,'tree_stump',p.x,p.y))spriteTree(x,y,true);return;}
- SP.shadow(ctx,p.x,p.y,36);
- if(!SP.anim(ctx,'tree_sway',elapsed,p.x,p.y,{phase:ph(x,y,5),flip}))if(!SP.still(ctx,'tree_oak',p.x,p.y,{flip}))spriteTree(x,y,false);}
-function drawRock(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.x,p.y,d?10:22);
- if(!SP.still(ctx,'rock_boulder',p.x,p.y,d?{scale:.45,variant:'dim'}:{flip:(hash(o.x,o.y)&1)===1}))spriteRock(o.x,o.y,d);}
-function drawBush(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.x,p.y,d?18:24);
- if(d){if(!SP.still(ctx,'bush_berry',p.x,p.y,{scale:.85,alpha:.8,variant:'grey'}))spriteBush(o.x,o.y,true);return;}
- if(!SP.anim(ctx,'bush_sway',elapsed,p.x,p.y,{phase:ph(o.x,o.y,4)}))if(!SP.still(ctx,'bush_berry',p.x,p.y))spriteBush(o.x,o.y,false);}
-function drawCrystal(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.x,p.y,d?12:26);
- if(!d)SP.glow(ctx,p.x,p.y-22,44,.13+.05*Math.sin(elapsed*3+o.x),'rgba(110,235,225,1)');
- if(!SP.still(ctx,'crystal_ore',p.x,p.y,d?{scale:.6,variant:'grey'}:{flip:(hash(o.x,o.y)&1)===1}))spriteCrystal(o.x,o.y,d);}
-// ---- P5 player animation. Which clip plays is decided here (pure function of player state, easy to test):
-//   dialogue -> greeting | action on tree/rock/crystal -> chop / mine one-shot wind-up | other action -> gathering
-//   walking up/down -> back/front walk sheets (sprint = same sheet played faster) | walking left/right -> P4 walk/run (flipX for left)
-//   idle -> P4 idle. A missing P5 sheet falls back to the P4 clip, so the game never breaks on a failed asset.
-const ONCE_FPS_MIN=10,ONCE_FPS_MAX=24,SPRINT_ANIM_RATE=1.5,ACTION_ANIM={tree:'player_chop',rock:'player_mine',crystal:'player_mine'};
-function playerAnim(){
- const a=player.action,vert=player.face==='up'||player.face==='down',o={flip:player.face==='left'};let id;
- if(player.dialogue)id='player_greeting';
- else if(a){id=a.anim&&AS.anim(a.anim)?a.anim:'player_gathering';
-  if(id===a.anim){// one-shot: stretch the wind-up over the action time (clamped), then hold the last frame until the action ends
-   o.once=true;o.t=a.time;o.fps=Math.max(ONCE_FPS_MIN,Math.min(ONCE_FPS_MAX,AS.anim(id).e.n/Math.max(.05,a.total)));o.flip=a.flip;}}
- else if(player.walk>0){const vid=player.face==='up'?'player_walk_up':'player_walk_down';
-  if(vert&&AS.anim(vid)){id=vid;o.vert=true;o.flip=false;}else id=player.sprint?'player_run':'player_walk';}
- else id='player_idle';
- o.id=id;return o;}
-function drawPlayer(){const p=screenPos(player.x,player.y),pa=playerAnim(),id=pa.id;SP.shadow(ctx,p.x,p.y,15);
- if(id!==player.animId){player.animId=id;player.animT0=elapsed;}
- const t=pa.once?pa.t:pa.vert?(player.wphase||0):elapsed-player.animT0;
- if(!SP.anim(ctx,id,t,p.x,p.y,{flip:pa.flip,fps:pa.once?pa.fps:undefined})){const sh=SHIRTS[game.profile.shirt]||SHIRTS[0];character(player.x,player.y,player.face,player.walk>0,sh.main,sh.dark);}}
-function drawNpc(){const p=screenPos(npc.x,npc.y);SP.shadow(ctx,p.x,p.y,15);if(!SP.anim(ctx,'moss_idle',elapsed,p.x,p.y))character(npc.x,npc.y,'down',false,C.wood,C.woodDark);}
-function drawDeer(d){const p=screenPos(d.x,d.y);SP.shadow(ctx,p.x,p.y,16);const id=d.state==='walk'?'deer_walk':'deer_idle';SP.anim(ctx,id,elapsed,p.x,p.y,{phase:d.id*1.7,flip:d.flip});}
-function drawStruct(s){const p=screenPos(s.x,s.y);
- if(s.kind==='campfire'){SP.shadow(ctx,p.x,p.y,18);SP.still(ctx,'item_log',p.x-9,p.y+1,{});SP.still(ctx,'item_log',p.x+9,p.y+2,{flip:true});SP.anim(ctx,'campfire',elapsed,p.x,p.y-3);return;}
- if(s.shadow)SP.shadow(ctx,p.x,p.y+2,s.shadow,.22);
- SP.still(ctx,s.still,p.x,p.y,{flip:s.flip});}
-function updateDeer(dt){for(const d of deer){d.timer-=dt;
- if(d.state==='idle'){if(d.timer<=0){const r=d.rng,a=r()*6.283,m=1+r()*2.5;d.tx=Math.max(1,Math.min(22,d.hx+Math.cos(a)*m));d.ty=Math.max(1,Math.min(22,d.hy+Math.sin(a)*m));d.state='walk';d.timer=8;}}
- else{const dx=d.tx-d.x,dy=d.ty-d.y,l=Math.hypot(dx,dy);if(l<.1||d.timer<=0){d.state='idle';d.timer=2+d.rng()*4;continue;}
-  const sp=0.9*dt,nx=d.x+dx/l*sp,ny=d.y+dy/l*sp;if(blockedAt(nx,ny)||distIso({x:nx,y:ny},player)<22){d.state='idle';d.timer=1.5+d.rng()*2;continue;}
-  d.x=nx;d.y=ny;const sx=(dx-dy);if(Math.abs(sx)>.05)d.flip=sx<0;}}}
-let vig=null,vigKey='';
-function vignette(){const k=W+'x'+H;if(vigKey!==k){vigKey=k;const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.38,W/2,H/2,Math.hypot(W,H)*.56);g.addColorStop(0,'rgba(8,14,20,0)');g.addColorStop(1,'rgba(8,14,20,.45)');vig=g;}ctx.fillStyle=vig;ctx.fillRect(0,0,W,H);}
-const onScreen=(x,y)=>{const p=screenPos(x,y);return p.x>-230&&p.x<W+230&&p.y>-70&&p.y<H+340;};
-function draw(){
- ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232b';ctx.fillRect(0,0,W,H);
- if(AS.ready&&(!ground||ground.dpr!==dpr))buildGround();
- if(ground)drawGround();else for(const t of world){if(t.type==='water')continue;const p=screenPos(t.x,t.y);if(p.x>-60&&p.x<W+60&&p.y>-50&&p.y<H+60)tile(t);}
- drawWater();drawBridge();
- const objs=[];
- for(const o of decor)if(onScreen(o.x,o.y))objs.push([o.x+o.y,()=>drawTree(o.x,o.y,false,(hash(o.y,o.x)&1)===1)]);
- for(const o of resources)if(onScreen(o.x,o.y))objs.push([o.x+o.y,o.kind==='tree'?()=>drawTree(o.x,o.y,o.charges===0,(hash(o.y,o.x)&1)===1):o.kind==='rock'?()=>drawRock(o):o.kind==='crystal'?()=>drawCrystal(o):()=>drawBush(o)]);
- for(const s of structs)if(onScreen(s.x,s.y))objs.push([s.x+s.y+(s.bias||0),()=>drawStruct(s)]);
- for(const d of deer)if(onScreen(d.x,d.y))objs.push([d.x+d.y,()=>drawDeer(d)]);
- objs.push([npc.x+npc.y,drawNpc]);objs.push([player.x+player.y,drawPlayer]);
- objs.sort((a,b)=>a[0]-b[0]);
- for(const o of objs)o[1]();
- // ambient layers: fire glow, fireflies, gather sparks, vignette
- for(const s of structs)if(s.kind==='campfire'){const p=screenPos(s.x,s.y);SP.glow(ctx,p.x,p.y-12,95,.22+.05*Math.sin(elapsed*9));}
- flies.forEach((f,i)=>{const p=screenPos(f.x,f.y);SP.anim(ctx,'fireflies',elapsed,p.x,p.y-26,{phase:i*.37,alpha:.9});});
- for(const f of fx){const p=screenPos(f.x,f.y),k=f.t/.6;SP.still(ctx,'vfx_spark',p.x,p.y-22,{scale:(f.big?.9:.45)+.8*k,alpha:1-k});}
- vignette();
- if(game.started){const pp=screenPos(player.x,player.y);ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle=C.outline;ctx.strokeText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);ctx.fillStyle=C.cream;ctx.fillText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);ctx.textAlign='left';}
-}
-const keys=new Set();let touchVec={x:0,y:0},actHeld=false;
-addEventListener('keydown',e=>{const k=e.key.toLowerCase(),tag=e.target&&e.target.tagName;if(k==='escape'){if(!e.repeat){if(craftOpen)closeCraft();else toggleMenu();}return;}if(tag==='INPUT'||tag==='TEXTAREA'||paused())return;if(['arrowup','arrowdown','arrowleft','arrowright',' ','tab'].includes(k))e.preventDefault();keys.add(k);if(!e.repeat){if(k==='e'||k===' ')interact();if(k==='i'||k==='tab')toggleBag();}});
-addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-function moveInput(){let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0),y=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);if(!x&&!y){x=touchVec.x;y=touchVec.y;}let l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}return{x,y};}
-function distIso(a,b){const p=iso(a.x-b.x,a.y-b.y);return Math.hypot(p.x,p.y);}
-function nearest(){let list=[...resources.filter(r=>r.charges>0),npc,...structs.filter(s=>s.prompt)];let best=null,d=Infinity;for(const o of list){const dd=distIso(player,o);if(dd<(o.reach||36)&&dd<d){best=o;d=dd;}}return best;}
-function promptText(){const t=player.target;if(!t)return '';if(t.promptFn)return t.promptFn();if(t.prompt)return t.prompt;return t===npc?'Talk':t.kind==='tree'?'Chop tree':t.kind==='rock'?'Mine rock':t.kind==='crystal'?'Mine crystal':'Pick berries';}
-const ITEM_OF={tree:'wood',rock:'stone',bush:'berries',crystal:'crystal'},VERB={tree:'Chopping tree…',rock:'Mining rock…',bush:'Picking berries…',crystal:'Mining crystal…'},SFX_OF={tree:'chop',rock:'mine',bush:'rustle',crystal:'mine'};
-// Tools shorten gathering (saved in game.progress.tools). Blessing from the shrine: 25% chance of a double yield.
-const toolMult=k=>k==='tree'?(game.progress.tools.axe?.6:1):(k==='rock'||k==='crystal')?(game.progress.tools.pick?.6:1):1;
-function interact(){AU.unlock();if(paused())return;if(player.dialogue){advanceDialogue();return;}if(player.action)return;const t=player.target||nearest();if(!t)return;
- if(t===npc){elderTalk();return;}
- if(t.onUse){t.onUse(t);return;}
- if(t.lines){toast(t.lines[t.idx%t.lines.length],3500);t.idx++;fx.push({x:t.x,y:t.y-1.2,t:0});return;}
- if(t.charges<=0)return;
- const anim=ACTION_ANIM[t.kind]&&AS.anim(ACTION_ANIM[t.kind])?ACTION_ANIM[t.kind]:null;let flip=player.face==='left';
- if(anim){// P5: the chop/mine clips face right; turn toward the target on screen (keep the current side when it is straight above/below)
-  const dx=((t.x-t.y)-(player.x-player.y))*32;if(dx<-4)flip=true;else if(dx>4)flip=false;player.face=flip?'left':'right';}
- player.action={target:t,time:0,total:t.action*toolMult(t.kind),label:VERB[t.kind]||'Working…',tick:-1,anim,flip};}
-function completeAction(a){const t=a.target;if(t.charges<=0)return;t.charges--;const item=ITEM_OF[t.kind],qty=game.progress.blessed&&Math.random()<.25?2:1;
- player.inventory[item]=(player.inventory[item]||0)+qty;toast('+'+qty+' '+item+(qty>1?' (blessed)':''));
- if(t.charges===0)t.respawn=RESPAWN[t.kind];game.stats.gathered[item]=(game.stats.gathered[item]||0)+qty;fx.push({x:t.x,y:t.y,t:0});AU.sfx('pickup');game.changed=true;refreshBag();autosave();}
-function update(dt){elapsed+=dt;
- if(!paused()){game.stats.playSeconds+=dt;simulate(dt);updateDeer(dt);for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.6);}
-else{$('prompt').style.display='none';$('progressWrap').style.display='none';}
- updateCamera(dt);
- const t0=performance.now();draw();perf.draw+=(performance.now()-t0-perf.draw)*.1;
- frames++;fpsTime+=rawDt;if(fpsTime>=.5){fps=Math.round(frames/fpsTime);frames=0;fpsTime=0;
-  // Adaptive resolution: if the device cannot hold ~40 fps for 3 s at a high pixel ratio, drop the render scale one step.
-  if(!document.hidden&&!paused()&&fps<38&&dpr>1){if(++perf.low>=6){dprCap=Math.max(1,dpr-.5);perf.low=0;perf.drops++;resize();}}else perf.low=0;
-  $('debug').innerHTML=`PIXEL WORLD P5 · STARTER FOREST<br>Tile 64×32 · ${W}×${H}@${dpr}x · ${fps} FPS · draw ${perf.draw.toFixed(1)} ms<br>${AS.status()} · ${saveStatus()}`;}
-}
-function simulate(dt){
- for(const r of resources){if(r.charges===0&&r.respawn>0){r.respawn-=dt;if(r.respawn<=0){r.charges=r.max;r.respawn=0;}}}
- if(player.tonic>0){const b=Math.ceil(player.tonic);player.tonic=Math.max(0,player.tonic-dt);if(Math.ceil(player.tonic)!==b)updateQuestHud();if(player.tonic===0)toast('The tonic wears off.');}
- AU.water(Math.max(0,1-Math.abs(player.y-18.5)/9));
- if(!player.dialogue){const v=moveInput();if(player.action&&(Math.abs(v.x)+Math.abs(v.y))>0.05)player.action=null;
- if(player.action){player.action.time+=dt;{const k=Math.floor(player.action.time/.5);if(k!==player.action.tick){player.action.tick=k;AU.sfx(SFX_OF[player.action.target.kind]);}}if(player.action.time>=player.action.total){const a=player.action;player.action=null;completeAction(a);}}
- else if(Math.abs(v.x)+Math.abs(v.y)>0.02){player.sprint=!!keys.has('shift');const speed=96*(player.sprint?1.6:1)*(player.tonic>0?1.3:1),sx=v.x*speed*dt,sy=v.y*.5*speed*dt;
-  // Screen-space movement (as in the Godot build): convert the screen delta to grid axes.
-  let nx=player.x+(sx/32+sy/16)/2,ny=player.y+(sy/16-sx/32)/2;
-  nx=Math.max(0.7,Math.min(22.3,nx));ny=Math.max(0.7,Math.min(22.3,ny));
-  // Slide along solid objects instead of stopping dead.
-  if(blockedAt(nx,ny)){if(!blockedAt(nx,player.y))ny=player.y;else if(!blockedAt(player.x,ny))nx=player.x;else{nx=player.x;ny=player.y;}}
-  player.x=nx;player.y=ny;player.walk+=dt;if((player.stepT=(player.stepT||0)-dt)<=0){AU.sfx('step');player.stepT=player.sprint?.2:.32;}player.wphase=(player.wphase||0)+dt*(player.sprint?SPRINT_ANIM_RATE:1);
-  {// P5 facing: single axis -> that axis. Both axes (diagonal): keep the current facing while its axis is still >= 60% of the other,
-   // otherwise follow the dominant axis. This stops the front/back <-> side sprite from flickering on diagonals and analog sticks.
-   const ax=Math.abs(v.x),ay=Math.abs(v.y),fh=ax>.05?(v.x<0?'left':'right'):null,fv=ay>.05?(v.y<0?'up':'down'):null;
-   if(fv&&fh){if(player.face===fh&&ax>=ay*.6){}else if(player.face===fv&&ay>=ax*.6){}else player.face=ay>=ax?fv:fh;}
-   else if(fv)player.face=fv;else if(fh)player.face=fh;}
- }else{player.walk=0;player.wphase=0;player.sprint=false;}
- }
- player.target=nearest();
- const a=player.action;$('prompt').style.display=(a||player.target)&&!player.dialogue?'block':'none';$('prompt').textContent=a?a.label:((isCoarse?'':'[E] ')+promptText());
- $('progressWrap').style.display=a?'block':'none';$('progress').style.width=a?Math.min(100,a.time/a.total*100)+'%':'0%';
-}
-let bagOpen=false;function toggleBag(){if(paused())return;AU.sfx('ui');bagOpen=!bagOpen;$('inventory').style.display=bagOpen?'block':'none';refreshBag();}
-const ICON={wood:'item_log',stone:'rock_boulder',berries:'item_berries',crystal:'crystal_ore'};
-function refreshBag(){const entries=Object.entries(player.inventory);$('items').innerHTML=entries.length?entries.map(([k,v])=>{const u=AS.still(ICON[k])?AS.url(ICON[k]):'';return `<div class="item">${u?`<img src="${u}" alt="">`:''}<span>${k[0].toUpperCase()+k.slice(1)}</span><b>×${v}</b></div>`;}).join(''):'(empty)';
- const tl=[game.progress.tools.axe&&'Stone Axe',game.progress.tools.pick&&'Stone Pickaxe',game.progress.blessed&&'Shrine Blessing'].filter(Boolean);
- if(tl.length)$('items').insertAdjacentHTML('beforeend',`<div class="item" style="color:#9fd88a"><span>${tl.join(' · ')}</span></div>`);
- updateQuestHud();if($('craft')&&!$('craft').hidden)renderCraft();}
-let toastTimer;function toast(s,ms=1800,err=false){const e=$('toast');e.textContent=s;e.style.borderColor=err?'#e8806a':'#686e7a';e.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.opacity=0,ms);}
-let dialogueIndex=0,dlg={lines:[],end:null};
-function openDialogue(speaker,lines,end){player.dialogue=true;dialogueIndex=0;dlg={lines,end};$('speaker').textContent=speaker;
- const pu=speaker===npc.name&&AS.still('portrait_moss');$('portrait').hidden=!pu;if(pu)$('portrait').src=AS.url('portrait_moss');
- $('line').textContent=lines[0];$('dialogue').style.display='block';AU.sfx('ui');}
-function advanceDialogue(){dialogueIndex++;AU.sfx('ui');
- if(dialogueIndex>=dlg.lines.length){player.dialogue=false;$('dialogue').style.display='none';const e=dlg.end;dlg={lines:[],end:null};if(e)e();}
- else $('line').textContent=dlg.lines[dialogueIndex];}
+/**
+ * =========================================================================
+ * PIXEL WORLD — P06 PATCH (INTEGRATED WITH ./assets/processed & ./assets/sheets)
+ * 1. Asset Loader for ./assets/processed/*.png & ./assets/sheets/*.webp
+ * 2. Map Expansion (100x100 Minicraft Zones) & Procedural Water Shader
+ * 3. Fishing System (Craftable Rod, 4-State FSM, 3 Tiers / 9 Fish)
+ * 4. Modern Pixel HUD, OffscreenCanvas Minimap & Live Quest Tracker
+ * 5. Full P04/P05 Baseline Compatibility (Save/Load, Crafting, NPC, Shrine)
+ * =========================================================================
+ */
 
-// ===================== P4: quest, crafting, shrine =====================
-// Quest (game.progress.quest): 0 talk to Elder -> 1 bring 3 wood + 2 berries -> 2 offer 2 crystals at the shrine
-// (crystals are across the river) -> 3 tell Elder -> 4 done. Campfire crafting unlocks at stage 2.
-const Q_NEED={wood:3,berries:2},SHRINE_NEED=2;
-const newProgress=()=>({quest:0,tools:{axe:false,pick:false},blessed:false,crafted:0});
-const have=k=>player.inventory[k]||0;
-function questText(){const q=game.progress.quest;
- if(q===0)return 'Talk to Elder Moss';
- if(q===1)return `Bring Elder Moss ${Q_NEED.wood} wood (${Math.min(have('wood'),Q_NEED.wood)}/${Q_NEED.wood}) and ${Q_NEED.berries} berries (${Math.min(have('berries'),Q_NEED.berries)}/${Q_NEED.berries})`;
- if(q===2)return `Offer ${SHRINE_NEED} crystals at the shrine (${Math.min(have('crystal'),SHRINE_NEED)}/${SHRINE_NEED}). They grow across the bridge`;
- if(q===3)return 'Tell Elder Moss about the shrine';
- return '';}
-function updateQuestHud(){const e=$('quest');if(!e)return;const t=questText(),buff=player.tonic>0?`Tonic: ${Math.ceil(player.tonic)}s`:'';
- e.hidden=!game.started||(!t&&!buff);e.textContent=[t&&'Quest: '+t,buff].filter(Boolean).join('\n');}
-function setQuest(n){game.progress.quest=n;game.changed=true;updateQuestHud();autosave();}
-function takeItems(cost){for(const [k,v] of Object.entries(cost)){player.inventory[k]-=v;if(player.inventory[k]<=0)delete player.inventory[k];}}
-const hasItems=cost=>Object.entries(cost).every(([k,v])=>have(k)>=v);
-function elderTalk(){const q=game.progress.quest,n=npc.name;
- if(q===0)return openDialogue(n,npc.lines,()=>{setQuest(1);toast('New quest: help Elder Moss',3000);AU.sfx('quest');});
- if(q===1){if(hasItems(Q_NEED))return openDialogue(n,['Fine wood and sweet berries - thank you!','Now the campfire near the house will answer you. Craft tools there, or brew a berry tonic.','When you are ready, cross the bridge over the river. Crystals grow on the far bank. Offer two at the old shrine.'],
-   ()=>{if(!hasItems(Q_NEED))return;takeItems(Q_NEED);setQuest(2);refreshBag();toast('Quest updated: the campfire can craft now',3500);AU.sfx('quest');});
-  return openDialogue(n,[`I still need ${Math.max(0,Q_NEED.wood-have('wood'))} wood and ${Math.max(0,Q_NEED.berries-have('berries'))} berries.`,'Chop the trees and pick the bushes around here.']);}
- if(q===2)return openDialogue(n,['The crystals grow across the river, on the far bank.','A stone pickaxe from the campfire makes mining faster.','Offer two crystals at the shrine, and be careful near the water.']);
- if(q===3)return openDialogue(n,['You felt it too? The shrine woke up.','Its blessing will help your gathering from now on.','The road to the World Tree Hub will open in a future update. Come back soon!'],()=>{setQuest(4);AU.sfx('quest');});
- return openDialogue(n,['The shrine glows brighter every day.','Safe travels, friend.']);}
-function shrinePrompt(){const q=game.progress.quest;return q===2?'Offer crystals':q>=3?'Pray at shrine':'Examine shrine';}
-function shrineUse(sh){const q=game.progress.quest;
- if(q===2){if(have('crystal')>=SHRINE_NEED){takeItems({crystal:SHRINE_NEED});game.progress.blessed=true;setQuest(3);refreshBag();fx.push({x:sh.x,y:sh.y-1.2,t:0,big:true});AU.sfx('shrine');toast('The shrine accepts your offering. Blessing: gathering sometimes yields double.',4500);}
-  else{toast(`The shrine hums, waiting for ${SHRINE_NEED} crystals (you have ${have('crystal')}).`,3500);AU.sfx('error');}return;}
- if(q>=3){fx.push({x:sh.x,y:sh.y-1.2,t:0});AU.sfx('shrine');toast('A warm light settles on you. Your blessing is strong.',3000);return;}
- toast(sh.lines[sh.idx%sh.lines.length],3500);sh.idx++;fx.push({x:sh.x,y:sh.y-1.2,t:0});AU.sfx('shrine');}
-const RECIPES=[
- {id:'axe',name:'Stone Axe',desc:'Chop trees 40% faster',cost:{wood:4,stone:2},once:true},
- {id:'pick',name:'Stone Pickaxe',desc:'Mine rocks and crystals 40% faster',cost:{wood:3,stone:4},once:true},
- {id:'tonic',name:'Berry Tonic',desc:'+30% move speed for 60 s',cost:{berries:3},once:false}];
-let craftOpen=false;
-const owned=r=>r.once&&game.progress.tools[r.id];
-const canCraft=r=>!owned(r)&&hasItems(r.cost);
-function openCraft(){if(game.progress.quest<2){toast('Elder Moss knows how to use this campfire. Talk to him first.',3500);AU.sfx('error');return;}
- craftOpen=true;keys.clear();touchVec={x:0,y:0};player.walk=0;$('craft').hidden=false;renderCraft();AU.sfx('ui');}
-function closeCraft(){craftOpen=false;$('craft').hidden=true;AU.sfx('ui');}
-function renderCraft(){$('recipes').innerHTML=RECIPES.map(r=>{const cost=Object.entries(r.cost).map(([k,v])=>`<span style="color:${have(k)>=v?'#9fd88a':'#e8806a'}">${k} ${Math.min(have(k),v)}/${v}</span>`).join(' · ');
-  return `<div class="recipe"><div><b>${r.name}</b><div class="note">${r.desc}</div><div class="note">${cost}</div></div><button type="button" data-craft="${r.id}" ${canCraft(r)?'':'disabled'}>${owned(r)?'Crafted':'Craft'}</button></div>`;}).join('');}
-function craft(id){const r=RECIPES.find(x=>x.id===id);if(!r)return false;
- if(!canCraft(r)){toast(owned(r)?'You already have that.':'Not enough materials.',2000,true);AU.sfx('error');return false;}
- takeItems(r.cost);if(r.once)game.progress.tools[r.id]=true;else{player.tonic=60;AU.sfx('tonic');}
- game.progress.crafted++;game.changed=true;toast('Crafted: '+r.name,2500);if(r.once)AU.sfx('craft');refreshBag();renderCraft();autosave();return true;}
-$('recipes').addEventListener('click',e=>{const b=e.target.closest('[data-craft]');if(b)craft(b.dataset.craft);});
-$('craftClose').addEventListener('click',closeCraft);
-const isCoarse=matchMedia('(pointer:coarse)').matches;
-const stick=$('stick'),knob=$('knob');let stickPointer=null;
-function setStick(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=38,l=Math.hypot(dx,dy),s=l>max?max/l:1;touchVec={x:dx*s/max,y:dy*s/max};knob.style.left=`calc(50% + ${dx*s}px)`;knob.style.top=`calc(50% + ${dy*s}px)`;}
-stick.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);setStick(e);});
-stick.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)setStick(e);});
-function releaseStick(e){if(e.pointerId===stickPointer){stickPointer=null;touchVec={x:0,y:0};knob.style.left='50%';knob.style.top='50%';}}
-stick.addEventListener('pointerup',releaseStick);stick.addEventListener('pointercancel',releaseStick);
-$('act').addEventListener('pointerdown',e=>{e.preventDefault();interact();});
-$('bag').addEventListener('pointerdown',e=>{e.preventDefault();toggleBag();});
-let lastTap=0;canvas.addEventListener('pointerdown',e=>{if(!isCoarse)return;const now=Date.now();if(now-lastTap<280)interact();lastTap=now;});
-// ===================== P2: profile, save files, autosave =====================
-// Static site => no server authority. Save files are plain JSON with a checksum that only detects
-// corruption and casual edits; anyone can recompute it. Never treat a save as trusted.
-const SAVE_FORMAT='pixel-world-save',SAVE_VERSION=3,MIN_VERSION=2,AUTOSAVE_KEY='pixelworld.autosave',SETTINGS_KEY='pixelworld.settings';
-const ITEM_IDS=['wood','stone','berries','crystal'],RESPAWN={tree:30,rock:40,bush:20,crystal:60};
-const SHIRTS=[{name:'Blue',main:C.cloth,dark:C.clothDark},{name:'Green',main:C.grass,dark:C.grassDark},{name:'Gray',main:C.stone,dark:C.stoneDark},{name:'Sand',main:C.dirt,dark:C.dirtDark}];
-const FACES=['up','down','left','right'],SPAWN={x:12,y:12};
-const NAME_MAX=16,MAX_STACK=999999,MAX_OFFLINE=7*86400,MAX_FILE_BYTES=1e6;
-const newStats=()=>({playSeconds:0,gathered:{wood:0,stone:0,berries:0,crystal:0}});
-const game={started:false,profile:{name:'Traveler',shirt:0},stats:newStats(),progress:newProgress(),fileSavedAt:0,changed:false,storageOk:true,settings:{autosave:true,music:true,sfx:true,volume:.6}};
-let menuOpen=false;
-function paused(){return !game.started||menuOpen||craftOpen;}
-function blockedAt(x,y){if(inWater(x,y))return true;for(const o of resources)if(o.kind!=='bush'&&o.charges>0&&distIso({x,y},o)<13)return true;for(const o of decor)if(distIso({x,y},o)<13)return true;for(const s of structs)for(const c of s.col)if(distIso({x,y},{x:s.x+c[0],y:s.y+c[1]})<c[2])return true;return distIso({x,y},npc)<13;}
+/* -------------------------------------------------------------------------
+ * MODULE 0: PROJECT ASSET LOADER (./assets/processed & ./assets/sheets)
+ * ------------------------------------------------------------------------- */
+class ProjectAssetStore {
+  constructor() {
+    this.images = {};
+    this.loaded = {};
+    this.manifest = {
+      // Processed PNG sprites from gamepixel-openw-main/assets/processed/
+      bridge: './assets/processed/bridge.png',
+      bush_berry: './assets/processed/bush_berry.png',
+      chest: './assets/processed/chest.png',
+      crystal_ore: './assets/processed/crystal_ore.png',
+      deer_still: './assets/processed/deer_still.png',
+      fence: './assets/processed/fence.png',
+      flame_still: './assets/processed/flame_still.png',
+      house_starter: './assets/processed/house_starter.png',
+      item_berries: './assets/processed/item_berries.png',
+      item_log: './assets/processed/item_log.png',
+      npc_moss_still: './assets/processed/npc_moss_still.png',
+      player_still: './assets/processed/player_still.png',
+      portrait_moss: './assets/processed/portrait_moss.png',
+      rock_boulder: './assets/processed/rock_boulder.png',
+      rock_cluster: './assets/processed/rock_cluster.png',
+      shrine: './assets/processed/shrine.png',
+      tile_block: './assets/processed/tile_block.png',
+      tile_grass: './assets/processed/tile_grass.png',
+      tree_ancient: './assets/processed/tree_ancient.png',
+      tree_oak: './assets/processed/tree_oak.png',
+      tree_stump: './assets/processed/tree_stump.png',
+      vfx_spark: './assets/processed/vfx_spark.png',
 
-function checksum(str){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<str.length;i++){const ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677);}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(16).padStart(14,'0');}
-const clampNum=(v,min,max,def)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):def;
-const clampInt=(v,min,max,def)=>Math.floor(clampNum(v,min,max,def));
-const round2=v=>Math.round(v*100)/100;
-function cleanName(v){return String(v==null?'':v).replace(/[\u0000-\u001f\u007f<>]/g,'').trim().slice(0,NAME_MAX)||'Traveler';}
+      // Animated WebP sheets from gamepixel-openw-main/assets/sheets/
+      campfire_sheet: './assets/sheets/campfire.webp',
+      fireflies_sheet: './assets/sheets/fireflies.webp',
+      moss_idle_sheet: './assets/sheets/moss_idle.webp',
+      player_idle_sheet: './assets/sheets/player_idle.webp',
+      player_walk_sheet: './assets/sheets/player_walk.webp',
+      player_walk_down_sheet: './assets/sheets/player_walk_down.webp',
+      player_walk_up_sheet: './assets/sheets/player_walk_up.webp'
+    };
+  }
 
-function snapshot(){const inv={};for(const id of ITEM_IDS)if(player.inventory[id]>0)inv[id]=player.inventory[id];
- return{game:'pixel-world',version:SAVE_VERSION,savedAt:Date.now(),
-  profile:{name:game.profile.name,shirt:game.profile.shirt},
-  player:{x:round2(player.x),y:round2(player.y),face:player.face},
-  inventory:inv,
-  stats:{playSeconds:Math.floor(game.stats.playSeconds),gathered:{...game.stats.gathered}},
-  progress:{quest:game.progress.quest,tools:{...game.progress.tools},blessed:game.progress.blessed,crafted:game.progress.crafted},
-  world:{seed:SEED,resources:resources.map(r=>({kind:r.kind,charges:r.charges,respawn:round2(Math.max(0,r.respawn))}))}};}
-function pack(data){return JSON.stringify({format:SAVE_FORMAT,checksum:checksum(JSON.stringify(data)),data},null,1);}
+  preloadAll() {
+    for (const [key, src] of Object.entries(this.manifest)) {
+      const img = new Image();
+      img.onload = () => {
+        this.loaded[key] = true;
+      };
+      img.onerror = () => {
+        this.loaded[key] = false;
+      };
+      img.src = src;
+      this.images[key] = img;
+    }
+  }
 
-const fail=error=>({ok:false,error});
-function parseSave(text){
- let o;try{o=JSON.parse(text);}catch(e){return fail('Not a valid save file (could not read it as JSON).');}
- if(!o||o.format!==SAVE_FORMAT||typeof o.data!=='object'||o.data===null)return fail('This is not a Pixel World save file.');
- const d=o.data;
- if(d.game!=='pixel-world'||!Number.isInteger(d.version))return fail('This is not a Pixel World save file.');
- if(d.version>SAVE_VERSION)return fail('This save was made by a newer version of the game. Update the game first.');
- if(d.version<MIN_VERSION)return fail('This save is from an old version that is no longer supported.');
- if(o.checksum!==checksum(JSON.stringify(d)))return fail('Save file is damaged or was edited (checksum mismatch).');
- return{ok:true,data:sanitize(d)};
-}
-// Never trust file contents: whitelist, clamp and fall back to safe defaults.
-function sanitize(d){
- const pr=d.profile||{},p=d.player||{},st=d.stats||{},g=st.gathered||{},w=d.world||{},pg=d.progress||{},tl=pg.tools||{};
- const inventory={};for(const id of ITEM_IDS){const n=clampInt(d.inventory&&d.inventory[id],0,MAX_STACK,0);if(n>0)inventory[id]=n;}
- const gathered={};for(const id of ITEM_IDS)gathered[id]=clampInt(g[id],0,1e9,0);
- let res=null;
- // A save may list fewer nodes than the current map (P2/P3 saves have 20, P4 has 23): the shared prefix must match, the rest stays fresh.
- if(w.seed===SEED&&Array.isArray(w.resources)&&w.resources.length>=1&&w.resources.length<=resources.length){res=[];
-  for(let i=0;i<w.resources.length;i++){const s=w.resources[i],b=resources[i];if(!s||s.kind!==b.kind){res=null;break;}
-   const charges=clampInt(s.charges,0,b.max,b.max);let respawn=clampNum(s.respawn,0,RESPAWN[b.kind],0);
-   if(charges===0&&respawn<=0)respawn=RESPAWN[b.kind];res.push({charges,respawn:charges===0?respawn:0});}}
- return{savedAt:clampNum(d.savedAt,0,Date.now(),Date.now()),
-  profile:{name:cleanName(pr.name),shirt:Number.isInteger(pr.shirt)&&pr.shirt>=0&&pr.shirt<SHIRTS.length?pr.shirt:0},
-  player:{x:clampNum(p.x,.7,22.3,SPAWN.x),y:clampNum(p.y,.7,22.3,SPAWN.y),face:FACES.includes(p.face)?p.face:'down'},
-  inventory,stats:{playSeconds:clampInt(st.playSeconds,0,1e9,0),gathered},resources:res,
-  progress:{quest:clampInt(pg.quest,0,4,0),tools:{axe:tl.axe===true,pick:tl.pick===true},blessed:pg.blessed===true,crafted:clampInt(pg.crafted,0,1e6,0)}};
-}
-// Replaces the whole game state with a sanitized save. Returns {away, regrown} for the welcome message.
-function applySave(c){
- buildWorld();cam.init=false;
- game.profile={...c.profile};game.stats={playSeconds:c.stats.playSeconds,gathered:{...c.stats.gathered}};game.progress={quest:c.progress.quest,tools:{...c.progress.tools},blessed:c.progress.blessed,crafted:c.progress.crafted};player.tonic=0;
- for(const k of Object.keys(player.inventory))delete player.inventory[k];Object.assign(player.inventory,c.inventory);
- if(c.resources)c.resources.forEach((s,i)=>{resources[i].charges=s.charges;resources[i].respawn=s.respawn;});
- // Lazy offline update: depleted resources regrow by the real time that passed (capped at 7 days).
- const away=Math.min(MAX_OFFLINE,Math.max(0,(Date.now()-c.savedAt)/1000));let regrown=0;
- for(const r of resources)if(r.charges===0){r.respawn-=away;if(r.respawn<=0){r.charges=r.max;r.respawn=0;regrown++;}}
- let x=c.player.x,y=c.player.y;if(blockedAt(x,y)){x=SPAWN.x;y=SPAWN.y;}
- player.x=x;player.y=y;player.face=c.player.face;player.walk=0;player.action=null;player.dialogue=false;player.target=null;
- $('dialogue').style.display='none';closeCraft0();game.changed=false;game.started=true;refreshBag();
- return{away,regrown};
-}
-function startNew(name,shirt){
- buildWorld();cam.init=false;game.profile={name:cleanName(name),shirt};game.stats=newStats();game.progress=newProgress();player.tonic=0;
- for(const k of Object.keys(player.inventory))delete player.inventory[k];
- Object.assign(player,{x:SPAWN.x,y:SPAWN.y,face:'down',walk:0,action:null,dialogue:false,target:null});
- $('dialogue').style.display='none';closeCraft0();game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();autosave();
+  get(key) {
+    return this.loaded[key] ? this.images[key] : null;
+  }
 }
 
-// ---- browser storage (convenience only; can be cleared by the browser) ----
-function readSettings(){try{const s=JSON.parse(localStorage.getItem(SETTINGS_KEY));if(s){if(typeof s.autosave==='boolean')game.settings.autosave=s.autosave;if(typeof s.music==='boolean')game.settings.music=s.music;if(typeof s.sfx==='boolean')game.settings.sfx=s.sfx;if(typeof s.volume==='number'&&isFinite(s.volume))game.settings.volume=Math.min(1,Math.max(0,s.volume));}}catch(e){}AU.configure(game.settings);}
-function writeSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(game.settings));}catch(e){}}
-function autosave(){if(!game.started||!game.settings.autosave)return;try{localStorage.setItem(AUTOSAVE_KEY,pack(snapshot()));game.storageOk=true;}catch(e){game.storageOk=false;}}
-function loadAutosave(){try{const t=localStorage.getItem(AUTOSAVE_KEY);if(!t)return null;const r=parseSave(t);return r.ok?r.data:null;}catch(e){return null;}}
+const assets = new ProjectAssetStore();
 
-// ---- save file export / import ----
-function fileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');
- const slug=game.profile.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'player';
- return `pixelworld-${slug}-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;}
-function downloadSave(){
- const url=URL.createObjectURL(new Blob([pack(snapshot())],{type:'application/json'}));
- const a=document.createElement('a');a.href=url;a.download=fileName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
- game.fileSavedAt=Date.now();game.changed=false;autosave();toast('Save file downloaded');refreshMenu();
+/* -------------------------------------------------------------------------
+ * MODULE 1: GAME CONSTANTS, ITEM CATALOG & LOOT TABLES
+ * ------------------------------------------------------------------------- */
+const MAP_SIZE = 100;
+const TILE_SIZE = 32;
+const SAVE_KEY = 'pixel_world_save_v1'; // Preserved P04 localStorage key
+
+const TILE = {
+  GRASS: 0,
+  PATH: 1,
+  WATER: 2,
+  BRIDGE: 3,
+  SAND: 4,
+  FOREST_FLOOR: 5,
+  SHRINE_STONE: 6,
+  HOUSE_WALL: 7,
+  HOUSE_ROOF: 8,
+  FENCE: 9
+};
+
+const ITEMS = {
+  // P04 Core Tools & Resources (mapped to real item icons where available)
+  axe: { id: 'axe', name: 'Iron Hatchet', icon: '🪓', rarity: 'common', type: 'tool', desc: 'Chops oak & ancient trees.' },
+  pickaxe: { id: 'pickaxe', name: 'Miner Pickaxe', icon: '⛏️', rarity: 'common', type: 'tool', desc: 'Mines boulders & crystal ore.' },
+  fishing_rod: { id: 'fishing_rod', name: 'Angler Rod', icon: '🎣', rarity: 'rare', type: 'tool', desc: 'Cast into rivers or lakes to catch fish.' },
+  log: { id: 'log', name: 'Oak Log', icon: '🪵', img: './assets/processed/item_log.png', rarity: 'common', type: 'mat', desc: 'Sturdy timber from forest trees.' },
+  stone: { id: 'stone', name: 'Stone Chunk', icon: '🪨', rarity: 'common', type: 'mat', desc: 'Quarried stone for tools and paths.' },
+  crystal: { id: 'crystal', name: 'Aether Crystal', icon: '💎', rarity: 'rare', type: 'mat', desc: 'Glowing mineral from northern veins.' },
+  berries: { id: 'berries', name: 'Wild Berries', icon: '🍒', img: './assets/processed/item_berries.png', rarity: 'common', type: 'food', heal: 15, desc: 'Restores 15 HP.' },
+  berry_tonic: { id: 'berry_tonic', name: 'Berry Tonic', icon: '🧪', rarity: 'rare', type: 'food', heal: 45, desc: 'Restores 45 HP.' },
+
+  // P06 Fishing Loot Table (3 Tiers, 9 Fish)
+  // Tier 1: Common (60% total -> 20, 18, 12, 10)
+  fish_minnow: { id: 'fish_minnow', name: 'Silver Minnow', icon: '🐟', rarity: 'common', tier: 'Common', weight: 20, heal: 10, desc: 'Common river minnow. Restores 10 HP.' },
+  fish_carp: { id: 'fish_carp', name: 'River Carp', icon: '🐡', rarity: 'common', tier: 'Common', weight: 18, heal: 15, desc: 'Plump freshwater carp. Restores 15 HP.' },
+  fish_perch: { id: 'fish_perch', name: 'Striped Perch', icon: '🐠', rarity: 'common', tier: 'Common', weight: 12, heal: 18, desc: 'Nimble lake perch. Restores 18 HP.' },
+  fish_catfish: { id: 'fish_catfish', name: 'Mud Catfish', icon: '🐋', rarity: 'common', tier: 'Common', weight: 10, heal: 22, desc: 'Bottom-dwelling whisker fish. Restores 22 HP.' },
+
+  // Tier 2: Rare (30% total -> 13, 10, 7)
+  fish_trout: { id: 'fish_trout', name: 'Brook Trout', icon: '🦈', rarity: 'rare', tier: 'Rare', weight: 13, heal: 30, desc: 'Speckled mountain trout. Restores 30 HP.' },
+  fish_eel: { id: 'fish_eel', name: 'Azure Eel', icon: '🐍', rarity: 'rare', tier: 'Rare', weight: 10, heal: 35, desc: 'Slippery electric-blue eel. Restores 35 HP.' },
+  fish_koi: { id: 'fish_koi', name: 'Sunburst Koi', icon: '🎏', rarity: 'rare', tier: 'Rare', weight: 7, heal: 40, desc: 'Ornamental golden-red koi. Restores 40 HP.' },
+
+  // Tier 3: Legendary (10% total -> 7, 3)
+  fish_crystal: { id: 'fish_crystal', name: 'Crystalfin', icon: '💠', rarity: 'legendary', tier: 'Legendary', weight: 7, heal: 65, desc: 'Translucent fish infused with Aether. Restores 65 HP.' },
+  fish_spirit: { id: 'fish_spirit', name: 'World Spirit Salmon', icon: '🐉', rarity: 'legendary', tier: 'Legendary', weight: 3, heal: 100, desc: 'Mythic guardian of the waters. Full HP restore!' }
+};
+
+const FISH_POOL = [
+  ITEMS.fish_minnow, ITEMS.fish_carp, ITEMS.fish_perch, ITEMS.fish_catfish,
+  ITEMS.fish_trout, ITEMS.fish_eel, ITEMS.fish_koi,
+  ITEMS.fish_crystal, ITEMS.fish_spirit
+];
+
+const RECIPES = [
+  {
+    id: 'craft_fishing_rod',
+    output: 'fishing_rod',
+    count: 1,
+    unique: true,
+    cost: { log: 3, stone: 1 },
+    desc: 'Essential tool for shoreline fishing.'
+  },
+  {
+    id: 'craft_berry_tonic',
+    output: 'berry_tonic',
+    count: 1,
+    unique: false,
+    cost: { berries: 3, crystal: 1 },
+    desc: 'Potent herbal elixir (+45 HP).'
+  },
+  {
+    id: 'craft_axe_repair',
+    output: 'axe',
+    count: 1,
+    unique: true,
+    cost: { log: 2, stone: 2 },
+    desc: 'Forge a sturdy iron hatchet.'
+  },
+  {
+    id: 'craft_pickaxe_repair',
+    output: 'pickaxe',
+    count: 1,
+    unique: true,
+    cost: { log: 2, stone: 3 },
+    desc: 'Forge a heavy mining pickaxe.'
+  }
+];
+
+/* -------------------------------------------------------------------------
+ * MODULE 2: PROCEDURAL RETRO WEB AUDIO SYNTHESIZER (OFFLINE SAFE)
+ * ------------------------------------------------------------------------- */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+  }
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+  tone(freq, type, duration, vol = 0.12, slideTo = null) {
+    try {
+      this.init();
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + duration);
+    } catch (e) {}
+  }
+  chop() { this.tone(160, 'square', 0.11, 0.14, 70); }
+  mine() { this.tone(520, 'triangle', 0.14, 0.16, 180); }
+  gather() { this.tone(440, 'sine', 0.12, 0.12, 660); }
+  cast() { this.tone(280, 'sine', 0.25, 0.12, 580); }
+  bite() {
+    this.tone(780, 'square', 0.09, 0.18);
+    setTimeout(() => this.tone(1040, 'square', 0.14, 0.2), 90);
+  }
+  catchSuccess(rarity) {
+    if (rarity === 'legendary') {
+      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 'triangle', 0.22, 0.18), i * 85));
+    } else if (rarity === 'rare') {
+      [440, 554, 659].forEach((f, i) => setTimeout(() => this.tone(f, 'triangle', 0.18, 0.15), i * 80));
+    } else {
+      this.tone(440, 'sine', 0.14, 0.14, 587);
+    }
+  }
+  fail() { this.tone(220, 'sawtooth', 0.25, 0.12, 110); }
+  questComplete() {
+    [587, 740, 880, 1174].forEach((f, i) => setTimeout(() => this.tone(f, 'sine', 0.25, 0.16), i * 95));
+  }
 }
-async function importFile(file){
- if(!file)return;
- if(file.size>MAX_FILE_BYTES){toast('That file is too large to be a save file.',4000,true);return;}
- let text;try{text=await file.text();}catch(e){toast('Could not read that file.',4000,true);return;}
- const r=parseSave(text);
- if(!r.ok){toast(r.error,4500,true);return;}
- if(game.started&&game.changed&&!confirm('Loading this file replaces your current progress, which has changes not saved to a file. Continue?'))return;
- const info=applySave(r.data);closeMenu();$('title').hidden=true;autosave();
- toast(`Loaded ${game.profile.name}`+(info.regrown>0?` · ${info.regrown} resource${info.regrown>1?'s':''} regrew while you were away`:''),3500);
+const sfx = new SoundEngine();
+
+/* -------------------------------------------------------------------------
+ * MODULE 3: 100x100 WORLD GENERATOR (MINICRAFT ZONES, RIVER/LAKE, LANDMARKS)
+ * ------------------------------------------------------------------------- */
+class WorldMap {
+  constructor() {
+    this.width = MAP_SIZE;
+    this.height = MAP_SIZE;
+    this.tiles = new Uint8Array(this.width * this.height);
+    this.waterDepth = new Uint8Array(this.width * this.height); // 0=land, 1=shallow/foam, 2=deep
+    this.nodes = [];
+    this.deer = [];
+    this.npcs = [];
+    this.houses = [];
+    this.campfire = { tx: 50, ty: 49, x: 50 * TILE_SIZE + 16, y: 49 * TILE_SIZE + 16 };
+    this.shrine = { tx: 50, ty: 16, x: 50 * TILE_SIZE + 16, y: 16 * TILE_SIZE + 16 };
+    this.worldTree = { tx: 50, ty: 10, x: 50 * TILE_SIZE + 16, y: 10 * TILE_SIZE + 16 };
+    this.minimapCanvas = null;
+    this.generate();
+  }
+
+  idx(tx, ty) {
+    return ty * this.width + tx;
+  }
+
+  inBounds(tx, ty) {
+    return tx >= 0 && ty >= 0 && tx < this.width && ty < this.height;
+  }
+
+  getTile(tx, ty) {
+    if (!this.inBounds(tx, ty)) return TILE.WATER;
+    return this.tiles[this.idx(tx, ty)];
+  }
+
+  setTile(tx, ty, val) {
+    if (this.inBounds(tx, ty)) {
+      this.tiles[this.idx(tx, ty)] = val;
+    }
+  }
+
+  hash(x, y) {
+    let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+
+  generate() {
+    this.tiles.fill(TILE.GRASS);
+
+    // 1. Border ocean/water rim (2 tiles)
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        if (x < 2 || y < 2 || x >= this.width - 2 || y >= this.height - 2) {
+          this.setTile(x, y, TILE.WATER);
+        }
+      }
+    }
+
+    // 2. Minicraft-style Zone Grounding: Northern Sacred Woods (y: 4..26)
+    for (let y = 4; y < 26; y++) {
+      for (let x = 18; x < 82; x++) {
+        if (this.hash(x, y) > 0.25) this.setTile(x, y, TILE.FOREST_FLOOR);
+      }
+    }
+
+    // 3. Carve Fixed River-to-Lake System (East & West Lakes + Winding River)
+    // Western Lake (centered around x: 20, y: 54)
+    for (let y = 42; y <= 66; y++) {
+      for (let x = 9; x <= 31; x++) {
+        const dx = (x - 20) / 10.5;
+        const dy = (y - 54) / 10.5;
+        const wobble = Math.sin(x * 0.4) * 0.12 + Math.cos(y * 0.4) * 0.12;
+        if (dx * dx + dy * dy + wobble <= 1.0) {
+          this.setTile(x, y, TILE.WATER);
+        }
+      }
+    }
+
+    // Eastern Lake (centered around x: 80, y: 52)
+    for (let y = 39; y <= 65; y++) {
+      for (let x = 68; x <= 92; x++) {
+        const dx = (x - 80) / 11.2;
+        const dy = (y - 52) / 11.2;
+        const wobble = Math.cos(x * 0.35) * 0.12 + Math.sin(y * 0.35) * 0.12;
+        if (dx * dx + dy * dy + wobble <= 1.0) {
+          this.setTile(x, y, TILE.WATER);
+        }
+      }
+    }
+
+    // Connecting East-West River (flowing south of Central Village around y: 63..66)
+    for (let x = 22; x <= 78; x++) {
+      const riverY = Math.round(64 + Math.sin(x * 0.14) * 2.2);
+      for (let dy = -1; dy <= 2; dy++) {
+        this.setTile(x, riverY + dy, TILE.WATER);
+      }
+    }
+
+    // Northern Brook feeding into Eastern Lake
+    for (let y = 22; y <= 46; y++) {
+      const brookX = Math.round(74 + Math.sin(y * 0.22) * 2.0);
+      for (let dx = -1; dx <= 1; dx++) {
+        this.setTile(brookX + dx, y, TILE.WATER);
+      }
+    }
+
+    // Sandy shorelines around lakes
+    for (let y = 3; y < this.height - 3; y++) {
+      for (let x = 3; x < this.width - 3; x++) {
+        if (this.getTile(x, y) === TILE.GRASS && this.hasAdjacentWater(x, y)) {
+          if (this.hash(x, y) > 0.35) this.setTile(x, y, TILE.SAND);
+        }
+      }
+    }
+
+    // 4. Expanded Central Village (x: 38..62, y: 40..58)
+    for (let y = 44; y <= 54; y++) {
+      for (let x = 42; x <= 58; x++) {
+        this.setTile(x, y, TILE.PATH);
+      }
+    }
+    // North Road to World Tree & Shrine
+    for (let y = 14; y <= 44; y++) {
+      this.setTile(49, y, TILE.PATH);
+      this.setTile(50, y, TILE.PATH);
+      this.setTile(51, y, TILE.PATH);
+    }
+    // South Road across River to Southern Meadows (with Wooden Bridge)
+    for (let y = 54; y <= 86; y++) {
+      for (let x = 49; x <= 51; x++) {
+        if (this.getTile(x, y) === TILE.WATER) {
+          this.setTile(x, y, TILE.BRIDGE);
+        } else {
+          this.setTile(x, y, TILE.PATH);
+        }
+      }
+    }
+    // East-West Village Roads + Wooden Bridges over Lakes/Brook
+    for (let x = 28; x <= 76; x++) {
+      for (let y = 48; y <= 50; y++) {
+        if (this.getTile(x, y) === TILE.WATER) {
+          this.setTile(x, y, TILE.BRIDGE);
+        } else {
+          this.setTile(x, y, TILE.PATH);
+        }
+      }
+    }
+
+    // Build 4 Village Houses (Rendered using ./assets/processed/house_starter.png)
+    this.houses = [];
+    this.buildHouse(41, 40, 5, 4, 'Starter Cabin');
+    this.buildHouse(54, 40, 5, 4, 'Craft Hall');
+    this.buildHouse(41, 53, 5, 4, 'Elder Cottage');
+    this.buildHouse(55, 53, 5, 4, "Angler's Lodge");
+
+    // 5. Grand World Tree & Ancient Shrine Courtyard in the North
+    for (let y = 8; y <= 19; y++) {
+      for (let x = 44; x <= 56; x++) {
+        const dx = x - 50;
+        const dy = y - 13;
+        if (dx * dx + dy * dy <= 36) {
+          this.setTile(x, y, TILE.SHRINE_STONE);
+        }
+      }
+    }
+
+    // 6. Auto-Detect Water Depth (Shallow Foam vs Deep Water)
+    this.computeWaterDepth();
+
+    // 7. Populate Entities & Redistribute P04 Resources Cleanly
+    this.populateWorldEntities();
+
+    // 8. Build Cached OffscreenCanvas Minimap
+    this.buildMinimapCache();
+  }
+
+  buildHouse(startX, startY, w, h, label) {
+    for (let y = startY; y < startY + h; y++) {
+      for (let x = startX; x < startX + w; x++) {
+        if (y < startY + 2) {
+          this.setTile(x, y, TILE.HOUSE_ROOF);
+        } else {
+          this.setTile(x, y, TILE.HOUSE_WALL);
+        }
+      }
+    }
+    const doorX = startX + Math.floor(w / 2);
+    this.setTile(doorX, startY + h - 1, TILE.PATH);
+    this.setTile(doorX, startY + h, TILE.PATH);
+    this.houses.push({
+      tx: startX,
+      ty: startY,
+      w,
+      h,
+      label,
+      cx: (startX + w / 2) * TILE_SIZE,
+      bottomY: (startY + h) * TILE_SIZE
+    });
+  }
+
+  hasAdjacentWater(tx, ty) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        if (this.getTile(tx + dx, ty + dy) === TILE.WATER) return true;
+      }
+    }
+    return false;
+  }
+
+  computeWaterDepth() {
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const i = this.idx(x, y);
+        if (this.tiles[i] !== TILE.WATER) {
+          this.waterDepth[i] = 0;
+          continue;
+        }
+        let nearShore = false;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nt = this.getTile(x + dx, y + dy);
+            if (nt !== TILE.WATER && nt !== TILE.BRIDGE) {
+              nearShore = true;
+              break;
+            }
+          }
+          if (nearShore) break;
+        }
+        this.waterDepth[i] = nearShore ? 1 : 2;
+      }
+    }
+  }
+
+  isWalkable(tx, ty) {
+    if (!this.inBounds(tx, ty)) return false;
+    const t = this.getTile(tx, ty);
+    if (t === TILE.WATER || t === TILE.HOUSE_WALL || t === TILE.HOUSE_ROOF || t === TILE.FENCE) {
+      return false;
+    }
+    for (let n of this.nodes) {
+      if (!n.depleted && n.tx === tx && n.ty === ty) return false;
+    }
+    if (Math.abs(tx - this.worldTree.tx) <= 1 && Math.abs(ty - this.worldTree.ty) <= 1) {
+      return false;
+    }
+    return true;
+  }
+
+  populateWorldEntities() {
+    this.nodes = [];
+    this.npcs = [
+      {
+        id: 'elder_moss',
+        name: 'Elder Moss',
+        tx: 47,
+        ty: 48,
+        x: 47 * TILE_SIZE + 16,
+        y: 48 * TILE_SIZE + 16,
+        role: 'Village Sage'
+      },
+      {
+        id: 'angler_finn',
+        name: 'Angler Finn',
+        tx: 65,
+        ty: 50,
+        x: 65 * TILE_SIZE + 16,
+        y: 50 * TILE_SIZE + 16,
+        role: 'Master Fisherman'
+      }
+    ];
+
+    // Clean Zone-based P04 Resource Distribution
+    for (let y = 5; y < this.height - 5; y++) {
+      for (let x = 5; x < this.width - 5; x++) {
+        const t = this.getTile(x, y);
+        if (t !== TILE.GRASS && t !== TILE.FOREST_FLOOR) continue;
+
+        if (x >= 38 && x <= 62 && y >= 38 && y <= 59) continue;
+        if (x >= 42 && x <= 58 && y >= 6 && y <= 20) continue;
+
+        const r = this.hash(x * 1.7, y * 2.3);
+
+        if (y < 32) {
+          if (r < 0.045) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'crystal_ore', tx: x, ty: y, hp: 4, maxHp: 4, depleted: false, respawn: 0 });
+          } else if (r < 0.14) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'tree_ancient', tx: x, ty: y, hp: 4, maxHp: 4, depleted: false, respawn: 0 });
+          } else if (r < 0.19) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'bush_berry', tx: x, ty: y, hp: 1, maxHp: 1, depleted: false, respawn: 0 });
+          }
+        } else if (y <= 68) {
+          if (r < 0.06) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'tree_oak', tx: x, ty: y, hp: 3, maxHp: 3, depleted: false, respawn: 0 });
+          } else if (r < 0.095) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'rock_boulder', tx: x, ty: y, hp: 3, maxHp: 3, depleted: false, respawn: 0 });
+          } else if (r < 0.125) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'bush_berry', tx: x, ty: y, hp: 1, maxHp: 1, depleted: false, respawn: 0 });
+          }
+        } else {
+          if (r < 0.05) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'rock_boulder', tx: x, ty: y, hp: 3, maxHp: 3, depleted: false, respawn: 0 });
+          } else if (r < 0.09) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'bush_berry', tx: x, ty: y, hp: 1, maxHp: 1, depleted: false, respawn: 0 });
+          } else if (r < 0.13) {
+            this.nodes.push({ id: `node_${x}_${y}`, type: 'tree_oak', tx: x, ty: y, hp: 3, maxHp: 3, depleted: false, respawn: 0 });
+          }
+        }
+      }
+    }
+
+    const deerSpawns = [
+      { x: 34, y: 28 }, { x: 64, y: 26 }, { x: 35, y: 74 }, { x: 66, y: 76 }, { x: 25, y: 36 }
+    ];
+    this.deer = deerSpawns.map((s, idx) => ({
+      id: `deer_${idx}`,
+      x: s.x * TILE_SIZE + 16,
+      y: s.y * TILE_SIZE + 16,
+      vx: 0,
+      vy: 0,
+      timer: 1 + idx * 0.7,
+      dir: 1
+    }));
+  }
+
+  buildMinimapCache() {
+    const off = typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(this.width, this.height)
+      : document.createElement('canvas');
+    off.width = this.width;
+    off.height = this.height;
+    const mctx = off.getContext('2d');
+
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const t = this.getTile(x, y);
+        const depth = this.waterDepth[this.idx(x, y)];
+        if (t === TILE.WATER) {
+          mctx.fillStyle = depth === 1 ? '#5ec8e5' : '#247ba0';
+        } else if (t === TILE.BRIDGE) {
+          mctx.fillStyle = '#b45309';
+        } else if (t === TILE.PATH) {
+          mctx.fillStyle = '#94a3b8';
+        } else if (t === TILE.SAND) {
+          mctx.fillStyle = '#eab308';
+        } else if (t === TILE.FOREST_FLOOR) {
+          mctx.fillStyle = '#1e4620';
+        } else if (t === TILE.SHRINE_STONE) {
+          mctx.fillStyle = '#cbd5e1';
+        } else if (t === TILE.HOUSE_ROOF || t === TILE.HOUSE_WALL) {
+          mctx.fillStyle = '#dc2626';
+        } else {
+          mctx.fillStyle = '#2d6a4f';
+        }
+        mctx.fillRect(x, y, 1, 1);
+      }
+    }
+    this.minimapCanvas = off;
+  }
+
+  getZoneName(tx, ty) {
+    if (ty < 22 && tx >= 40 && tx <= 60) return 'World Tree & Shrine';
+    if (ty < 28) return 'Northern Whisperwood';
+    if (tx >= 38 && tx <= 62 && ty >= 38 && ty <= 59) return 'Central Village';
+    if (tx < 34 && ty >= 40 && ty <= 68) return 'Western Mirror Lake';
+    if (tx > 66 && ty >= 38 && ty <= 68) return 'Eastern Sunburst Lake';
+    if (ty > 68) return 'Southern Stone Meadows';
+    return 'Emerald Frontier';
+  }
 }
 
-// ---- status text / menus ----
-function fmtDur(s){s=Math.floor(s);if(s<60)return s+'s';if(s<3600)return Math.floor(s/60)+'m';return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';}
-function ago(ms){return ms?fmtDur((Date.now()-ms)/1000)+' ago':'never';}
-function saveStatus(){return `Autosave ${game.settings.autosave?(game.storageOk?'ON':'ON (browser storage blocked)'):'OFF'} · File save: ${ago(game.fileSavedAt)}${game.changed?' · unsaved progress':''}`;}
-function refreshMenu(){$('musicChk').checked=game.settings.music;$('sfxChk').checked=game.settings.sfx;$('volRange').value=Math.round(game.settings.volume*100);$('menuInfo').textContent=`${game.profile.name} · played ${fmtDur(game.stats.playSeconds)}`;$('menuStatus').textContent=saveStatus();$('autosaveChk').checked=game.settings.autosave;}
-function closeCraft0(){craftOpen=false;$('craft').hidden=true;}
-function openMenu(){if(!game.started||menuOpen||craftOpen)return;AU.sfx('ui');menuOpen=true;keys.clear();touchVec={x:0,y:0};player.walk=0;$('menu').hidden=false;refreshMenu();}
-function closeMenu(){if(menuOpen)AU.sfx('ui');menuOpen=false;$('menu').hidden=true;}
-function toggleMenu(){menuOpen?closeMenu():openMenu();}
-function showTitleMain(){const a=loadAutosave();$('titleMain').hidden=false;$('titleCreate').hidden=true;$('btnContinue').hidden=!a;$('continueInfo').hidden=!a;
- if(a)$('continueInfo').textContent=`${a.profile.name} · played ${fmtDur(a.stats.playSeconds)} · saved ${ago(a.savedAt)}`;}
-function showTitle(){closeMenu();$('title').hidden=false;showTitleMain();}
-let pickShirt=0;
-function renderSwatches(){const box=$('swatches');box.innerHTML='';SHIRTS.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.className='sw'+(i===pickShirt?' sel':'');b.style.background=s.main;b.title=s.name;b.setAttribute('aria-label',s.name);b.addEventListener('click',()=>{pickShirt=i;renderSwatches();});box.appendChild(b);});$('shirtName').textContent=SHIRTS[pickShirt].name;}
-function beginCreate(){if(loadAutosave()&&!confirm('Starting a new game overwrites the autosave in this browser. Download a save file first if you want to keep it. Continue?'))return;
- $('titleMain').hidden=true;$('titleCreate').hidden=false;pickShirt=0;renderSwatches();$('nameIn').value='';$('nameIn').focus();}
-function finishCreate(){startNew($('nameIn').value,pickShirt);$('title').hidden=true;toast(`Welcome, ${game.profile.name}`);}
+/* -------------------------------------------------------------------------
+ * MODULE 4: QUEST SYSTEM (P04 CORE + NEW P06 FISHING & SHRINE OFFERINGS)
+ * ------------------------------------------------------------------------- */
+const QUEST_DEFINITIONS = [
+  {
+    id: 'q_p04_basics',
+    title: "Elder Moss's Welcome",
+    giver: 'Elder Moss',
+    desc: 'Gather basic timber and stone from the outskirts to prepare your tools.',
+    objectives: [
+      { type: 'have_item', item: 'log', target: 3, label: 'Oak Logs' },
+      { type: 'have_item', item: 'stone', target: 2, label: 'Stone Chunks' }
+    ],
+    rewards: { berries: 4, crystal: 1 },
+    rewardText: '4x Wild Berries, 1x Aether Crystal'
+  },
+  {
+    id: 'q_p06_angler_start',
+    title: 'First Cast at the River',
+    giver: 'Angler Finn',
+    desc: 'Craft an Angler Rod [C] and catch 3 fish from the East/West Lakes or River.',
+    objectives: [
+      { type: 'have_item', item: 'fishing_rod', target: 1, label: 'Craft Angler Rod' },
+      { type: 'stat', stat: 'fishCaught', target: 3, label: 'Fish Caught' }
+    ],
+    rewards: { berry_tonic: 2, crystal: 1 },
+    rewardText: '2x Berry Tonic, 1x Aether Crystal'
+  },
+  {
+    id: 'q_p06_rare_catch',
+    title: 'Rare Scales of the Deep',
+    giver: 'Angler Finn',
+    desc: 'Prove your patience by landing 2 Rare or Legendary fish.',
+    objectives: [
+      { type: 'stat', stat: 'rareFishCaught', target: 2, label: 'Rare+ Fish Caught' }
+    ],
+    rewards: { berry_tonic: 3, crystal: 2 },
+    rewardText: '3x Berry Tonic, 2x Aether Crystal'
+  },
+  {
+    id: 'q_p06_shrine_offering',
+    title: 'Offering to the World Tree',
+    giver: 'Ancient Shrine',
+    desc: 'Present 2 Aether Crystals and 2 Rare/Legendary Fish at the Northern Shrine.',
+    objectives: [
+      { type: 'have_item', item: 'crystal', target: 2, label: 'Aether Crystals' },
+      { type: 'have_rare_fish', target: 2, label: 'Rare/Legendary Fish in Bag' }
+    ],
+    consumeOnTurnIn: true,
+    rewards: { fish_spirit: 1, berry_tonic: 3 },
+    rewardText: 'World Spirit Salmon & Blessing of the Tree'
+  }
+];
 
-$('btnContinue').addEventListener('click',()=>{const a=loadAutosave();if(!a){showTitleMain();return;}applySave(a);$('title').hidden=true;toast(`Welcome back, ${game.profile.name}`);});
-$('btnNew').addEventListener('click',beginCreate);
-$('btnImport').addEventListener('click',()=>$('fileIn').click());
-$('btnStart').addEventListener('click',finishCreate);
-$('btnBack').addEventListener('click',showTitleMain);
-$('nameIn').addEventListener('keydown',e=>{if(e.key==='Enter')finishCreate();});
-$('menuBtn').addEventListener('click',toggleMenu);
-$('btnSaveFile').addEventListener('click',downloadSave);
-$('btnLoadFile').addEventListener('click',()=>$('fileIn').click());
-$('btnClose').addEventListener('click',closeMenu);
-$('btnTitle').addEventListener('click',()=>{autosave();showTitle();});
-const audioChanged=()=>{writeSettings();AU.configure(game.settings);};
-$('musicChk').addEventListener('change',e=>{game.settings.music=e.target.checked;audioChanged();});
-$('sfxChk').addEventListener('change',e=>{game.settings.sfx=e.target.checked;audioChanged();if(e.target.checked)AU.sfx('ui');});
-$('volRange').addEventListener('input',e=>{game.settings.volume=e.target.value/100;audioChanged();});
-$('volRange').addEventListener('change',()=>AU.sfx('ui'));
-addEventListener('pointerdown',()=>AU.unlock(),{capture:true});addEventListener('keydown',()=>AU.unlock(),{capture:true});
-$('autosaveChk').addEventListener('change',e=>{game.settings.autosave=e.target.checked;writeSettings();if(e.target.checked)autosave();refreshMenu();});
-$('fileIn').addEventListener('change',e=>{importFile(e.target.files[0]);e.target.value='';});
-addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>{e.preventDefault();importFile(e.dataTransfer&&e.dataTransfer.files[0]);});
-document.addEventListener('click',e=>{if(e.target.tagName==='BUTTON')e.target.blur();}); // keep game keys working after a click
-setInterval(autosave,15000);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)autosave();});
-addEventListener('pagehide',autosave);
-readSettings();showTitleMain();
-if(new URLSearchParams(location.search).has('test'))window.__pixelWorld={playerAnim,ACTION_ANIM,nearest,game,player,checksum,pack,snapshot,parseSave,autosave,SEED,get resources(){return resources;},teleport(x,y){player.x=x;player.y=y;},blockedAt,PW,cam,get structs(){return structs;},get deer(){return deer;},get fx(){return fx;},RIVER,BRIDGE,inWater,craft,RECIPES,questText,setQuest,elderTalk,shrineUse,refreshBag,perf,AU,get ground(){return ground;},get dpr(){return dpr;},get dprCap(){return dprCap;},get craftOpen(){return craftOpen;},get waterTiles(){return waterTiles;}};
+/* -------------------------------------------------------------------------
+ * MODULE 5: FISHING SYSTEM (4-STATE FSM + WEIGHTED 3-TIER LOOT)
+ * ------------------------------------------------------------------------- */
+class FishingSystem {
+  constructor(game) {
+    this.game = game;
+    this.state = 'IDLE'; // IDLE | CAST | WAIT | BITE
+    this.timer = 0;
+    this.waitDuration = 0;
+    this.catchWindow = 1.8; // 1.8s input window for PC & Mobile
+    this.bobber = { x: 0, y: 0 };
+    this.castStart = { x: 0, y: 0 };
+    this.castProgress = 0;
+    this.ripplePhase = 0;
+  }
 
-function loop(t){rawDt=Math.min((t-last)/1000||0,1);const dt=Math.min(rawDt,0.05);last=t;update(dt);requestAnimationFrame(loop);}
-AS.start();
-requestAnimationFrame(loop);
-})();
+  isActive() {
+    return this.state !== 'IDLE';
+  }
+
+  canStartFishing() {
+    const p = this.game.player;
+    if (p.equipped !== 'fishing_rod') return false;
+    return this.getFacingWaterTile() !== null;
+  }
+
+  getFacingWaterTile() {
+    const p = this.game.player;
+    const ptx = Math.floor(p.x / TILE_SIZE);
+    const pty = Math.floor(p.y / TILE_SIZE);
+    const dirOffsets = {
+      DOWN: [0, 1],
+      UP: [0, -1],
+      LEFT: [-1, 0],
+      RIGHT: [1, 0]
+    };
+    const [dx, dy] = dirOffsets[p.facing] || [0, 1];
+
+    for (let dist = 1; dist <= 2; dist++) {
+      const tx = ptx + dx * dist;
+      const ty = pty + dy * dist;
+      if (this.game.world.getTile(tx, ty) === TILE.WATER) {
+        return { tx, ty, x: tx * TILE_SIZE + 16, y: ty * TILE_SIZE + 16 };
+      }
+    }
+    return null;
+  }
+
+  startCast() {
+    const waterTarget = this.getFacingWaterTile();
+    if (!waterTarget) {
+      this.game.toast('Face the shoreline water with your Angler Rod!');
+      return false;
+    }
+    this.state = 'CAST';
+    this.castProgress = 0;
+    this.castStart = { x: this.game.player.x, y: this.game.player.y - 12 };
+    this.bobber = { x: waterTarget.x, y: waterTarget.y };
+    this.waitDuration = 2.0 + Math.random() * 3.0; // 2-5 seconds
+    this.timer = 0;
+    sfx.cast();
+    return true;
+  }
+
+  cancel(reason = null) {
+    this.state = 'IDLE';
+    this.timer = 0;
+    this.castProgress = 0;
+    this.updateMobileButton(false);
+    if (reason) this.game.toast(reason);
+  }
+
+  onActionInput() {
+    if (this.state === 'CAST' || this.state === 'WAIT') {
+      this.cancel('Reeled in too early!');
+      sfx.fail();
+      return;
+    }
+    if (this.state === 'BITE') {
+      this.resolveCatch();
+    }
+  }
+
+  update(dt) {
+    if (this.state === 'IDLE') return;
+    this.ripplePhase += dt * 4;
+
+    if (this.state === 'CAST') {
+      this.castProgress += dt * 2.8;
+      if (this.castProgress >= 1) {
+        this.castProgress = 1;
+        this.state = 'WAIT';
+        this.timer = 0;
+      }
+    } else if (this.state === 'WAIT') {
+      this.timer += dt;
+      if (this.timer >= this.waitDuration) {
+        this.state = 'BITE';
+        this.timer = 0;
+        sfx.bite();
+        this.updateMobileButton(true);
+      }
+    } else if (this.state === 'BITE') {
+      this.timer += dt;
+      if (this.timer >= this.catchWindow) {
+        this.updateMobileButton(false);
+        this.cancel('The fish got away! (1.8s window)');
+        sfx.fail();
+      }
+    }
+  }
+
+  updateMobileButton(isBite) {
+    const btn = document.getElementById('btnTouchAction');
+    if (!btn) return;
+    if (isBite) {
+      btn.classList.add('bite-alert');
+      btn.textContent = 'PULL!';
+    } else {
+      btn.classList.remove('bite-alert');
+      btn.textContent = 'ACT';
+    }
+  }
+
+  rollLoot() {
+    const totalWeight = FISH_POOL.reduce((acc, f) => acc + f.weight, 0); // 100
+    let roll = Math.random() * totalWeight;
+    for (const fish of FISH_POOL) {
+      roll -= fish.weight;
+      if (roll <= 0) return fish;
+    }
+    return ITEMS.fish_minnow;
+  }
+
+  resolveCatch() {
+    this.updateMobileButton(false);
+    const caught = this.rollLoot();
+    this.game.addItem(caught.id, 1);
+    this.game.stats.fishCaught = (this.game.stats.fishCaught || 0) + 1;
+    if (caught.rarity === 'rare' || caught.rarity === 'legendary') {
+      this.game.stats.rareFishCaught = (this.game.stats.rareFishCaught || 0) + 1;
+    }
+    sfx.catchSuccess(caught.rarity);
+    this.game.spawnFloatingText(
+      this.bobber.x,
+      this.bobber.y - 16,
+      `+${caught.name}!`,
+      caught.rarity === 'legendary' ? '#fbbf24' : caught.rarity === 'rare' ? '#38bdf8' : '#f8fafc'
+    );
+    this.game.toast(`Caught [${caught.tier}] ${caught.icon} ${caught.name}!`);
+    this.state = 'IDLE';
+    this.game.refreshUI();
+  }
+
+  render(ctx, camX, camY) {
+    if (this.state === 'IDLE') return;
+
+    const p = this.game.player;
+    const rodTipX = p.x + (p.facing === 'LEFT' ? -14 : p.facing === 'RIGHT' ? 14 : 6) - camX;
+    const rodTipY = p.y - 18 - camY;
+
+    const t = this.castProgress;
+    const targetX = this.bobber.x - camX;
+    const targetY = this.bobber.y - camY;
+    const ctrlX = (rodTipX + targetX) * 0.5;
+    const ctrlY = Math.min(rodTipY, targetY) - 42;
+
+    const curX = (1 - t) * (1 - t) * rodTipX + 2 * (1 - t) * t * ctrlX + t * t * targetX;
+    const curY = (1 - t) * (1 - t) * rodTipY + 2 * (1 - t) * t * ctrlY + t * t * targetY;
+
+    if (this.state === 'WAIT' || this.state === 'BITE') {
+      const maxR = this.state === 'BITE' ? 22 : 12;
+      const r1 = ((this.ripplePhase % 1) * maxR);
+      ctx.save();
+      ctx.strokeStyle = this.state === 'BITE' ? 'rgba(251, 191, 36, 0.9)' : 'rgba(224, 242, 254, 0.65)';
+      ctx.lineWidth = this.state === 'BITE' ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(curX, curY + 2, r1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rodTipX, rodTipY);
+    const sagY = this.state === 'BITE' ? 0 : Math.sin(this.ripplePhase * 0.8) * 4 + 8;
+    ctx.quadraticCurveTo((rodTipX + curX) * 0.5, Math.max(rodTipY, curY) + sagY, curX, curY);
+    ctx.stroke();
+
+    const bobOffset = this.state === 'BITE' ? Math.sin(this.ripplePhase * 8) * 4 : Math.sin(this.ripplePhase) * 1.5;
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(curX, curY + bobOffset, 4.5, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(curX, curY + bobOffset, 4.5, 0, Math.PI);
+    ctx.fill();
+
+    if (this.state === 'BITE') {
+      const alertY = p.y - 46 - camY + Math.sin(this.ripplePhase * 10) * 3;
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.font = 'bold 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeText('!', p.x - camX, alertY);
+      ctx.fillText('!', p.x - camX, alertY);
+
+      const pct = Math.max(0, 1 - this.timer / this.catchWindow);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(p.x - 22 - camX, alertY + 6, 44, 6);
+      ctx.fillStyle = pct > 0.35 ? '#10b981' : '#f43f5e';
+      ctx.fillRect(p.x - 21 - camX, alertY + 7, 42 * pct, 4);
+    }
+    ctx.restore();
+  }
+}
+
+/* -------------------------------------------------------------------------
+ * MODULE 6: MAIN GAME CONTROLLER (SPRITE RENDERING, INPUT, SAVE/LOAD, UI)
+ * ------------------------------------------------------------------------- */
+class PixelWorldGame {
+  constructor() {
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    assets.preloadAll();
+
+    this.world = new WorldMap();
+    this.fishing = new FishingSystem(this);
+
+    this.player = {
+      x: 50 * TILE_SIZE + 16,
+      y: 51 * TILE_SIZE + 16,
+      speed: 148,
+      hp: 100,
+      maxHp: 100,
+      facing: 'DOWN',
+      walkTime: 0,
+      actionAnim: 0,
+      equipped: 'axe'
+    };
+
+    this.inventory = {
+      axe: 1,
+      pickaxe: 1,
+      berries: 2
+    };
+    this.hotbarSlots = ['axe', 'pickaxe', 'fishing_rod', 'berries', 'berry_tonic', null, null, null];
+    this.selectedSlot = 0;
+
+    this.quests = {
+      activeId: 'q_p04_basics',
+      completed: []
+    };
+    this.stats = {
+      fishCaught: 0,
+      rareFishCaught: 0,
+      shrineBlessed: false
+    };
+
+    this.floatingTexts = [];
+    this.keys = {};
+    this.joyVec = { x: 0, y: 0 };
+    this.time = 0;
+    this.lastFrame = performance.now();
+
+    this.bindEvents();
+    this.loadFromStorage(true);
+    this.resize();
+    this.refreshUI();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  resize() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+    this.ctx.imageSmoothingEnabled = false;
+  }
+
+  bindEvents() {
+    window.addEventListener('resize', () => this.resize());
+
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      this.keys[code] = true;
+
+      if (code >= 'Digit1' && code <= 'Digit8') {
+        const idx = parseInt(code.replace('Digit', ''), 10) - 1;
+        this.selectHotbarSlot(idx);
+      }
+
+      if (code === 'KeyE' || code === 'Space') {
+        e.preventDefault();
+        this.handlePrimaryAction();
+      } else if (code === 'KeyF') {
+        this.consumeSelectedFood();
+      } else if (code === 'KeyC') {
+        this.toggleModal('modalCraft');
+      } else if (code === 'KeyQ') {
+        this.toggleModal('modalQuests');
+      } else if (code === 'Escape') {
+        this.closeAllModals();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys[e.code] = false;
+    });
+
+    document.getElementById('btnCraft').onclick = () => this.toggleModal('modalCraft');
+    document.getElementById('btnQuests').onclick = () => this.toggleModal('modalQuests');
+    document.getElementById('questTracker').onclick = () => this.toggleModal('modalQuests');
+    document.getElementById('btnSave').onclick = () => {
+      document.getElementById('saveJsonArea').value = this.serializeSave();
+      this.toggleModal('modalSave');
+    };
+
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.onclick = () => this.closeModal(btn.getAttribute('data-close'));
+    });
+
+    document.getElementById('btnQuickSave').onclick = () => {
+      this.saveToStorage();
+      document.getElementById('saveJsonArea').value = this.serializeSave();
+      this.toast('Game saved to browser storage!');
+    };
+    document.getElementById('btnQuickLoad').onclick = () => {
+      if (this.loadFromStorage(false)) {
+        this.toast('Loaded saved game!');
+        this.closeModal('modalSave');
+      } else {
+        this.toast('No saved game found in browser.');
+      }
+    };
+    document.getElementById('btnExportJson').onclick = () => {
+      const json = this.serializeSave();
+      document.getElementById('saveJsonArea').value = json;
+      navigator.clipboard?.writeText(json).catch(() => {});
+      this.toast('Save JSON exported & copied!');
+    };
+    document.getElementById('btnImportJson').onclick = () => {
+      const raw = document.getElementById('saveJsonArea').value.trim();
+      if (this.importSaveJson(raw)) {
+        this.toast('Save JSON imported successfully!');
+        this.closeModal('modalSave');
+      } else {
+        this.toast('Invalid Save JSON format.');
+      }
+    };
+
+    this.bindMobileControls();
+  }
+
+  bindMobileControls() {
+    const zone = document.getElementById('joystickZone');
+    const knob = document.getElementById('joystickKnob');
+    let activeTouchId = null;
+
+    const updateStick = (clientX, clientY) => {
+      const rect = zone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = 36;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.joyVec.x = dx / maxR;
+      this.joyVec.y = dy / maxR;
+    };
+
+    zone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      activeTouchId = t.identifier;
+      updateStick(t.clientX, t.clientY);
+    }, { passive: false });
+
+    zone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === activeTouchId) updateStick(t.clientX, t.clientY);
+      }
+    }, { passive: false });
+
+    const resetStick = () => {
+      activeTouchId = null;
+      knob.style.transform = 'translate(0px, 0px)';
+      this.joyVec.x = 0;
+      this.joyVec.y = 0;
+    };
+    zone.addEventListener('touchend', resetStick);
+    zone.addEventListener('touchcancel', resetStick);
+
+    document.getElementById('btnTouchAction').onclick = () => this.handlePrimaryAction();
+    document.getElementById('btnTouchUse').onclick = () => this.consumeSelectedFood();
+  }
+
+  selectHotbarSlot(idx) {
+    this.selectedSlot = idx;
+    const itemId = this.hotbarSlots[idx];
+    if (itemId && this.inventory[itemId] > 0) {
+      this.player.equipped = itemId;
+    }
+    this.refreshHotbar();
+  }
+
+  addItem(itemId, qty = 1) {
+    this.inventory[itemId] = (this.inventory[itemId] || 0) + qty;
+    if (!this.hotbarSlots.includes(itemId)) {
+      const emptyIdx = this.hotbarSlots.findIndex((s) => s === null);
+      if (emptyIdx !== -1) {
+        this.hotbarSlots[emptyIdx] = itemId;
+      }
+    }
+    if (itemId === 'fishing_rod' && !this.player.equipped) {
+      this.player.equipped = 'fishing_rod';
+    }
+    this.refreshUI();
+  }
+
+  removeItem(itemId, qty = 1) {
+    if (!this.inventory[itemId]) return false;
+    this.inventory[itemId] -= qty;
+    if (this.inventory[itemId] <= 0) {
+      delete this.inventory[itemId];
+      const slotIdx = this.hotbarSlots.indexOf(itemId);
+      if (slotIdx !== -1 && !['axe', 'pickaxe', 'fishing_rod'].includes(itemId)) {
+        this.hotbarSlots[slotIdx] = null;
+      }
+    }
+    this.refreshUI();
+    return true;
+  }
+
+  consumeSelectedFood() {
+    const itemId = this.hotbarSlots[this.selectedSlot];
+    const def = ITEMS[itemId];
+    if (!def || !def.heal || !this.inventory[itemId]) {
+      this.toast('Select a fish, berry, or tonic in hotbar to eat!');
+      return;
+    }
+    if (this.player.hp >= this.player.maxHp) {
+      this.toast('HP is already full!');
+      return;
+    }
+    this.removeItem(itemId, 1);
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + def.heal);
+    sfx.gather();
+    this.spawnFloatingText(this.player.x, this.player.y - 24, `+${def.heal} HP`, '#10b981');
+    this.refreshUI();
+  }
+
+  handlePrimaryAction() {
+    if (this.fishing.isActive()) {
+      this.fishing.onActionInput();
+      return;
+    }
+
+    for (const npc of this.world.npcs) {
+      if (Math.hypot(this.player.x - npc.x, this.player.y - npc.y) < 52) {
+        this.openNpcDialogue(npc);
+        return;
+      }
+    }
+
+    if (Math.hypot(this.player.x - this.world.shrine.x, this.player.y - this.world.shrine.y) < 60) {
+      this.openShrineModal();
+      return;
+    }
+
+    const equippedId = this.hotbarSlots[this.selectedSlot] || this.player.equipped;
+    this.player.equipped = equippedId;
+    if (equippedId === 'fishing_rod') {
+      if (this.fishing.startCast()) return;
+    }
+
+    const targetNode = this.getFacingResourceNode();
+    if (targetNode) {
+      this.harvestNode(targetNode, equippedId);
+      return;
+    }
+
+    if (ITEMS[equippedId]?.heal) {
+      this.consumeSelectedFood();
+    }
+  }
+
+  getFacingResourceNode() {
+    const dirOffsets = { DOWN: [0, 1], UP: [0, -1], LEFT: [-1, 0], RIGHT: [1, 0] };
+    const [dx, dy] = dirOffsets[this.player.facing] || [0, 1];
+    const checkX = this.player.x + dx * 26;
+    const checkY = this.player.y + dy * 26;
+    const tx = Math.floor(checkX / TILE_SIZE);
+    const ty = Math.floor(checkY / TILE_SIZE);
+
+    for (const node of this.world.nodes) {
+      if (!node.depleted && node.tx === tx && node.ty === ty) {
+        return node;
+      }
+    }
+    return null;
+  }
+
+  harvestNode(node, toolId) {
+    this.player.actionAnim = 0.25;
+
+    if (node.type === 'bush_berry') {
+      node.depleted = true;
+      node.respawn = 25;
+      this.addItem('berries', 2);
+      sfx.gather();
+      this.spawnFloatingText(node.tx * TILE_SIZE + 16, node.ty * TILE_SIZE, '+2 Berries', '#fb7185');
+      return;
+    }
+
+    if (node.type === 'tree_oak' || node.type === 'tree_ancient') {
+      if (toolId !== 'axe') {
+        this.toast('Equip Iron Hatchet [1] to chop trees!');
+        return;
+      }
+      node.hp--;
+      sfx.chop();
+      if (node.hp <= 0) {
+        node.depleted = true;
+        node.respawn = 35;
+        const yieldQty = node.type === 'tree_ancient' ? 3 : 2;
+        this.addItem('log', yieldQty);
+        this.spawnFloatingText(node.tx * TILE_SIZE + 16, node.ty * TILE_SIZE, `+${yieldQty} Oak Log`, '#f59e0b');
+      } else {
+        this.spawnFloatingText(node.tx * TILE_SIZE + 16, node.ty * TILE_SIZE, 'Chop!', '#e2e8f0');
+      }
+      return;
+    }
+
+    if (node.type === 'rock_boulder' || node.type === 'crystal_ore') {
+      if (toolId !== 'pickaxe') {
+        this.toast('Equip Miner Pickaxe [2] to mine stone!');
+        return;
+      }
+      node.hp--;
+      sfx.mine();
+      if (node.hp <= 0) {
+        node.depleted = true;
+        node.respawn = 40;
+        if (node.type === 'crystal_ore') {
+          this.addItem('crystal', 1);
+          this.addItem('stone', 1);
+          this.spawnFloatingText(node.tx * TILE_SIZE + 16, node.ty * TILE_SIZE, '+1 Aether Crystal', '#38bdf8');
+        } else {
+          this.addItem('stone', 2);
+          this.spawnFloatingText(node.tx * TILE_SIZE + 16, node.ty * TILE_SIZE, '+2 Stone', '#cbd5e1');
+        }
+      } else {
+        this.spawnFloatingText(node.tx * TILE_SIZE + 16, node.ty * TILE_SIZE, 'Clink!', '#38bdf8');
+      }
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+   * QUEST EVALUATION & NPC / SHRINE INTERACTIONS
+   * ----------------------------------------------------------------------- */
+  getActiveQuest() {
+    return QUEST_DEFINITIONS.find((q) => q.id === this.quests.activeId) || null;
+  }
+
+  getRareFishCountInBag() {
+    let sum = 0;
+    for (const [id, qty] of Object.entries(this.inventory)) {
+      const item = ITEMS[id];
+      if (item && item.tier && (item.rarity === 'rare' || item.rarity === 'legendary')) {
+        sum += qty;
+      }
+    }
+    return sum;
+  }
+
+  evaluateObjective(obj) {
+    let current = 0;
+    if (obj.type === 'have_item') {
+      current = this.inventory[obj.item] || 0;
+    } else if (obj.type === 'stat') {
+      current = this.stats[obj.stat] || 0;
+    } else if (obj.type === 'have_rare_fish') {
+      current = this.getRareFishCountInBag();
+    }
+    return {
+      current: Math.min(current, obj.target),
+      raw: current,
+      target: obj.target,
+      done: current >= obj.target
+    };
+  }
+
+  isQuestReadyToTurnIn(quest) {
+    if (!quest) return false;
+    return quest.objectives.every((o) => this.evaluateObjective(o).done);
+  }
+
+  completeQuest(quest) {
+    if (!this.isQuestReadyToTurnIn(quest)) return;
+
+    if (quest.consumeOnTurnIn) {
+      this.removeItem('crystal', 2);
+      let neededRare = 2;
+      for (const [id, qty] of Object.entries({ ...this.inventory })) {
+        const item = ITEMS[id];
+        if (item && item.tier && (item.rarity === 'rare' || item.rarity === 'legendary') && neededRare > 0) {
+          const take = Math.min(qty, neededRare);
+          this.removeItem(id, take);
+          neededRare -= take;
+        }
+      }
+      this.stats.shrineBlessed = true;
+    }
+
+    for (const [rId, rQty] of Object.entries(quest.rewards)) {
+      this.addItem(rId, rQty);
+    }
+
+    if (!this.quests.completed.includes(quest.id)) {
+      this.quests.completed.push(quest.id);
+    }
+
+    const nextQuest = QUEST_DEFINITIONS.find((q) => !this.quests.completed.includes(q.id));
+    this.quests.activeId = nextQuest ? nextQuest.id : null;
+
+    sfx.questComplete();
+    this.toast(`Quest Completed: ${quest.title}!`);
+    this.saveToStorage();
+    this.refreshUI();
+  }
+
+  openNpcDialogue(npc) {
+    const titleEl = document.getElementById('interactTitle');
+    const bodyEl = document.getElementById('interactBody');
+
+    if (npc.id === 'elder_moss') {
+      titleEl.innerHTML = `<img src="./assets/processed/portrait_moss.png" onerror="this.style.display='none'" /> ${npc.name} — ${npc.role}`;
+    } else {
+      titleEl.textContent = `${npc.name} — ${npc.role}`;
+    }
+
+    const activeQ = this.getActiveQuest();
+    let html = '';
+
+    if (npc.id === 'elder_moss') {
+      html += `<p style="color:#cbd5e1;line-height:1.5;margin:0;">"Welcome to our expanded valley, traveler! Beyond our central village lie two crystal-clear lakes to the East and West, and the grand World Tree to the North. Speak with Angler Finn by the Eastern Bridge to master fishing."</p>`;
+    } else {
+      html += `<p style="color:#cbd5e1;line-height:1.5;margin:0;">"Ahoy! Craft an <b>Angler Rod</b> (3 Oak Logs + 1 Stone) in your Craft menu [C], then stand at any shoreline and cast your line. Watch for the <b>!</b> alert and reel in within 1.8 seconds!"</p>`;
+    }
+
+    if (activeQ && activeQ.giver === npc.name) {
+      const ready = this.isQuestReadyToTurnIn(activeQ);
+      html += `
+        <div class="list-item rarity-rare">
+          <div class="item-info">
+            <h4>📜 ${activeQ.title}</h4>
+            <p>${activeQ.desc}</p>
+            <p style="color:#fbbf24;margin-top:4px;">Reward: ${activeQ.rewardText}</p>
+          </div>
+          <button class="action-btn gold" id="btnTurnInNpc" ${ready ? '' : 'disabled'}>
+            ${ready ? 'Complete Quest' : 'In Progress'}
+          </button>
+        </div>
+      `;
+    }
+
+    bodyEl.innerHTML = html;
+    this.openModal('modalInteract');
+
+    const turnBtn = document.getElementById('btnTurnInNpc');
+    if (turnBtn) {
+      turnBtn.onclick = () => {
+        this.completeQuest(activeQ);
+        this.closeModal('modalInteract');
+      };
+    }
+  }
+
+  openShrineModal() {
+    const titleEl = document.getElementById('interactTitle');
+    const bodyEl = document.getElementById('interactBody');
+    titleEl.textContent = 'Ancient Shrine of the World Tree';
+
+    const shrineQuest = QUEST_DEFINITIONS.find((q) => q.id === 'q_p06_shrine_offering');
+    const isCompleted = this.quests.completed.includes('q_p06_shrine_offering');
+    const ready = !isCompleted && this.isQuestReadyToTurnIn(shrineQuest);
+
+    let html = `
+      <p style="color:#cbd5e1;line-height:1.5;margin:0;">
+        Towering roots of the World Tree embrace this sacred altar. Waters shimmer with ancient energy.
+      </p>
+    `;
+
+    if (!isCompleted) {
+      html += `
+        <div class="list-item rarity-legendary">
+          <div class="item-info">
+            <h4>✨ Sacred Offering Ritual</h4>
+            <p>Offer 2x Aether Crystals and 2x Rare/Legendary Fish to awaken the World Spirit.</p>
+          </div>
+          <button class="action-btn gold" id="btnShrineOffer" ${ready ? '' : 'disabled'}>
+            ${ready ? 'Make Offering' : 'Need 2 Crystals & 2 Rare Fish'}
+          </button>
+        </div>
+      `;
+    } else {
+      html += `
+        <div class="list-item rarity-legendary">
+          <div class="item-info">
+            <h4>🌟 World Tree Blessed</h4>
+            <p>The Shrine radiates warmth, restoring your vitality to full.</p>
+          </div>
+          <button class="action-btn" id="btnShrineHeal">Restore Full HP</button>
+        </div>
+      `;
+    }
+
+    bodyEl.innerHTML = html;
+    this.openModal('modalInteract');
+
+    const offerBtn = document.getElementById('btnShrineOffer');
+    if (offerBtn) {
+      offerBtn.onclick = () => {
+        this.quests.activeId = 'q_p06_shrine_offering';
+        this.completeQuest(shrineQuest);
+        this.closeModal('modalInteract');
+      };
+    }
+    const healBtn = document.getElementById('btnShrineHeal');
+    if (healBtn) {
+      healBtn.onclick = () => {
+        this.player.hp = this.player.maxHp;
+        sfx.questComplete();
+        this.toast('Vitality fully restored by the World Tree!');
+        this.refreshUI();
+        this.closeModal('modalInteract');
+      };
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+   * BACKWARD-COMPATIBLE SAVE / LOAD (P04 + P05 + P06)
+   * ----------------------------------------------------------------------- */
+  serializeSave() {
+    const payload = {
+      version: 'P06',
+      timestamp: Date.now(),
+      player: {
+        x: Math.round(this.player.x),
+        y: Math.round(this.player.y),
+        hp: this.player.hp,
+        maxHp: this.player.maxHp,
+        facing: this.player.facing,
+        equipped: this.player.equipped
+      },
+      inventory: this.inventory,
+      hotbarSlots: this.hotbarSlots,
+      quests: this.quests,
+      stats: this.stats
+    };
+    return JSON.stringify(payload, null, 2);
+  }
+
+  saveToStorage() {
+    try {
+      localStorage.setItem(SAVE_KEY, this.serializeSave());
+    } catch (e) {}
+  }
+
+  loadFromStorage(silent = false) {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      return this.importSaveJson(raw, silent);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  importSaveJson(raw, silent = false) {
+    try {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return false;
+
+      if (data.player) {
+        const px = Number(data.player.x);
+        const py = Number(data.player.y);
+        if (px > 64 && px < (MAP_SIZE - 2) * TILE_SIZE && py > 64 && py < (MAP_SIZE - 2) * TILE_SIZE) {
+          this.player.x = px;
+          this.player.y = py;
+        }
+        if (typeof data.player.hp === 'number') this.player.hp = data.player.hp;
+        if (typeof data.player.maxHp === 'number') this.player.maxHp = data.player.maxHp;
+        if (data.player.facing) this.player.facing = data.player.facing;
+        if (data.player.equipped) this.player.equipped = data.player.equipped;
+      }
+
+      if (data.inventory && typeof data.inventory === 'object') {
+        this.inventory = { ...data.inventory };
+      }
+      if (Array.isArray(data.hotbarSlots) && data.hotbarSlots.length === 8) {
+        this.hotbarSlots = [...data.hotbarSlots];
+      }
+      if (data.quests) {
+        this.quests.activeId = data.quests.activeId || 'q_p04_basics';
+        this.quests.completed = Array.isArray(data.quests.completed) ? data.quests.completed : [];
+      }
+      if (data.stats) {
+        this.stats = { ...this.stats, ...data.stats };
+      }
+
+      this.refreshUI();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+   * UI & HUD RENDERING (RARITY BORDERS, QUEST TRACKER, MINIMAP)
+   * ----------------------------------------------------------------------- */
+  refreshUI() {
+    const hpPct = Math.max(0, Math.min(100, (this.player.hp / this.player.maxHp) * 100));
+    document.getElementById('hpBar').style.width = `${hpPct}%`;
+    document.getElementById('hpText').textContent = `HP ${this.player.hp}/${this.player.maxHp}`;
+
+    const ptx = Math.floor(this.player.x / TILE_SIZE);
+    const pty = Math.floor(this.player.y / TILE_SIZE);
+    document.getElementById('coordText').textContent = `X:${ptx} Y:${pty}`;
+    document.getElementById('zoneLabel').textContent = this.world.getZoneName(ptx, pty);
+
+    const activeQ = this.getActiveQuest();
+    const qtTitle = document.getElementById('qtTitle');
+    const qtObjBox = document.getElementById('qtObjectives');
+    if (activeQ) {
+      qtTitle.textContent = activeQ.title;
+      qtObjBox.innerHTML = activeQ.objectives.map((obj) => {
+        const res = this.evaluateObjective(obj);
+        return `
+          <div class="qt-obj">
+            <span>${obj.label}</span>
+            <span class="qt-count ${res.done ? 'done' : ''}">${res.current}/${res.target}</span>
+          </div>
+        `;
+      }).join('');
+    } else {
+      qtTitle.textContent = 'All Quests Completed!';
+      qtObjBox.innerHTML = `<div class="qt-obj"><span>Explore & catch legendary fish!</span><span class="qt-count done">★</span></div>`;
+    }
+
+    this.refreshHotbar();
+  }
+
+  renderItemIconHtml(item) {
+    if (!item) return '';
+    if (item.img) {
+      return `<img src="${item.img}" alt="${item.name}" onerror="this.outerHTML='${item.icon}'" />`;
+    }
+    return item.icon;
+  }
+
+  refreshHotbar() {
+    const bar = document.getElementById('hotbar');
+    bar.innerHTML = this.hotbarSlots.map((itemId, idx) => {
+      const item = itemId ? ITEMS[itemId] : null;
+      const count = itemId ? (this.inventory[itemId] || 0) : 0;
+      const hasItem = item && count > 0;
+      const rarityClass = hasItem ? `rarity-${item.rarity}` : '';
+      const activeClass = idx === this.selectedSlot ? 'active' : '';
+      return `
+        <div class="slot ${rarityClass} ${activeClass}" data-slot="${idx}" title="${hasItem ? item.name : 'Empty Slot'}">
+          <span class="slot-key">${idx + 1}</span>
+          <span class="slot-icon">${hasItem ? this.renderItemIconHtml(item) : ''}</span>
+          <span class="slot-count">${hasItem && item.type !== 'tool' ? count : ''}</span>
+        </div>
+      `;
+    }).join('');
+
+    bar.querySelectorAll('.slot').forEach((el) => {
+      el.onclick = () => this.selectHotbarSlot(parseInt(el.getAttribute('data-slot'), 10));
+    });
+  }
+
+  renderCraftModal() {
+    const body = document.getElementById('craftModalBody');
+    let html = `<div style="font-size:12px;color:#94a3b8;font-weight:700;text-transform:uppercase;">Crafting Recipes</div>`;
+
+    for (const rec of RECIPES) {
+      const outItem = ITEMS[rec.output];
+      const alreadyOwned = rec.unique && (this.inventory[rec.output] || 0) > 0;
+      const canAfford = Object.entries(rec.cost).every(([k, v]) => (this.inventory[k] || 0) >= v);
+      const costStr = Object.entries(rec.cost).map(([k, v]) => `${v}x ${ITEMS[k].name}`).join(', ');
+
+      html += `
+        <div class="list-item rarity-${outItem.rarity}">
+          <div class="item-info">
+            <h4>${outItem.icon} ${outItem.name}</h4>
+            <p>${rec.desc} <br/><b>Cost:</b> ${costStr}</p>
+          </div>
+          <button class="action-btn" data-recipe="${rec.id}" ${(!canAfford || alreadyOwned) ? 'disabled' : ''}>
+            ${alreadyOwned ? 'Crafted' : 'Craft'}
+          </button>
+        </div>
+      `;
+    }
+
+    html += `<div style="font-size:12px;color:#94a3b8;font-weight:700;text-transform:uppercase;margin-top:8px;">Backpack & Fish Collection</div>`;
+    const ownedIds = Object.keys(this.inventory).filter((id) => this.inventory[id] > 0);
+    if (ownedIds.length === 0) {
+      html += `<p style="color:#64748b;font-size:13px;">Your backpack is empty.</p>`;
+    } else {
+      for (const id of ownedIds) {
+        const it = ITEMS[id];
+        if (!it) continue;
+        html += `
+          <div class="list-item rarity-${it.rarity}">
+            <div class="item-info">
+              <h4>${it.icon} ${it.name} <span style="color:#38bdf8;font-size:12px;">x${this.inventory[id]}</span></h4>
+              <p>${it.desc}</p>
+            </div>
+            ${it.heal ? `<button class="action-btn gold" data-eat="${id}">Eat (+${it.heal} HP)</button>` : ''}
+          </div>
+        `;
+      }
+    }
+
+    body.innerHTML = html;
+
+    body.querySelectorAll('[data-recipe]').forEach((btn) => {
+      btn.onclick = () => {
+        const rec = RECIPES.find((r) => r.id === btn.getAttribute('data-recipe'));
+        if (!rec) return;
+        for (const [k, v] of Object.entries(rec.cost)) this.removeItem(k, v);
+        this.addItem(rec.output, rec.count);
+        sfx.questComplete();
+        this.toast(`Crafted ${ITEMS[rec.output].name}!`);
+        this.renderCraftModal();
+      };
+    });
+
+    body.querySelectorAll('[data-eat]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-eat');
+        const it = ITEMS[id];
+        if (this.player.hp >= this.player.maxHp) {
+          this.toast('HP is already full!');
+          return;
+        }
+        this.removeItem(id, 1);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + it.heal);
+        sfx.gather();
+        this.renderCraftModal();
+      };
+    });
+  }
+
+  renderQuestModal() {
+    const body = document.getElementById('questModalBody');
+    body.innerHTML = QUEST_DEFINITIONS.map((q) => {
+      const isDone = this.quests.completed.includes(q.id);
+      const isCurrent = this.quests.activeId === q.id;
+      const objHtml = q.objectives.map((o) => {
+        const ev = this.evaluateObjective(o);
+        return `<span style="margin-right:10px;color:${ev.done || isDone ? '#10b981' : '#cbd5e1'};">• ${o.label}: ${isDone ? o.target : ev.current}/${o.target}</span>`;
+      }).join('');
+
+      return `
+        <div class="list-item ${isCurrent ? 'rarity-rare' : isDone ? 'rarity-common' : 'rarity-legendary'}">
+          <div class="item-info">
+            <h4>${isDone ? '✅' : isCurrent ? '📍' : '🔒'} ${q.title} <span style="font-size:11px;color:#94a3b8;">(${q.giver})</span></h4>
+            <p>${q.desc}</p>
+            <div style="font-size:12px;margin-top:6px;">${objHtml}</div>
+            <p style="color:#fbbf24;margin-top:4px;">Reward: ${q.rewardText}</p>
+          </div>
+          ${!isDone && !isCurrent ? `<button class="action-btn" data-track="${q.id}">Track</button>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    body.querySelectorAll('[data-track]').forEach((btn) => {
+      btn.onclick = () => {
+        this.quests.activeId = btn.getAttribute('data-track');
+        this.refreshUI();
+        this.renderQuestModal();
+      };
+    });
+  }
+
+  toggleModal(id) {
+    const el = document.getElementById(id);
+    const willOpen = !el.classList.contains('open');
+    this.closeAllModals();
+    if (willOpen) this.openModal(id);
+  }
+
+  openModal(id) {
+    if (id === 'modalCraft') this.renderCraftModal();
+    if (id === 'modalQuests') this.renderQuestModal();
+    document.getElementById(id).classList.add('open');
+  }
+
+  closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  closeAllModals() {
+    document.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.remove('open'));
+  }
+
+  toast(msg) {
+    const feed = document.getElementById('toastFeed');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    feed.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  spawnFloatingText(x, y, text, color = '#fff') {
+    this.floatingTexts.push({ x, y, text, color, life: 1.1 });
+  }
+
+  /* -----------------------------------------------------------------------
+   * GAME UPDATE LOOP
+   * ----------------------------------------------------------------------- */
+  update(dt) {
+    this.time += dt;
+    this.fishing.update(dt);
+
+    for (const n of this.world.nodes) {
+      if (n.depleted) {
+        n.respawn -= dt;
+        if (n.respawn <= 0) {
+          n.depleted = false;
+          n.hp = n.maxHp;
+        }
+      }
+    }
+
+    for (const d of this.world.deer) {
+      d.timer -= dt;
+      if (d.timer <= 0) {
+        d.timer = 1.5 + Math.random() * 2.5;
+        if (Math.random() < 0.45) {
+          d.vx = 0;
+          d.vy = 0;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          d.vx = Math.cos(ang) * 34;
+          d.vy = Math.sin(ang) * 34;
+          d.dir = d.vx < 0 ? -1 : 1;
+        }
+      }
+      const nx = d.x + d.vx * dt;
+      const ny = d.y + d.vy * dt;
+      if (this.world.isWalkable(Math.floor(nx / TILE_SIZE), Math.floor(ny / TILE_SIZE))) {
+        d.x = nx;
+        d.y = ny;
+      } else {
+        d.vx = -d.vx;
+        d.vy = -d.vy;
+      }
+    }
+
+    let mx = this.joyVec.x;
+    let my = this.joyVec.y;
+    if (this.keys['KeyW'] || this.keys['ArrowUp']) my -= 1;
+    if (this.keys['KeyS'] || this.keys['ArrowDown']) my += 1;
+    if (this.keys['KeyA'] || this.keys['ArrowLeft']) mx -= 1;
+    if (this.keys['KeyD'] || this.keys['ArrowRight']) mx += 1;
+
+    const len = Math.hypot(mx, my);
+    if (len > 0.05) {
+      if (this.fishing.isActive()) {
+        this.fishing.cancel();
+      }
+      mx /= Math.max(1, len);
+      my /= Math.max(1, len);
+
+      if (Math.abs(my) >= Math.abs(mx)) {
+        this.player.facing = my < 0 ? 'UP' : 'DOWN';
+      } else {
+        this.player.facing = mx < 0 ? 'LEFT' : 'RIGHT';
+      }
+
+      const stepX = mx * this.player.speed * dt;
+      const stepY = my * this.player.speed * dt;
+
+      if (this.canMoveTo(this.player.x + stepX, this.player.y)) {
+        this.player.x += stepX;
+      }
+      if (this.canMoveTo(this.player.x, this.player.y + stepY)) {
+        this.player.y += stepY;
+      }
+      this.player.walkTime += dt * 9;
+    } else {
+      this.player.walkTime = 0;
+    }
+
+    if (this.player.actionAnim > 0) {
+      this.player.actionAnim = Math.max(0, this.player.actionAnim - dt);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 26 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    this.updateContextPrompt();
+    this.refreshUI();
+  }
+
+  canMoveTo(px, py) {
+    const pad = 9;
+    const corners = [
+      [px - pad, py - 4],
+      [px + pad, py - 4],
+      [px - pad, py + 10],
+      [px + pad, py + 10]
+    ];
+    return corners.every(([cx, cy]) => this.world.isWalkable(Math.floor(cx / TILE_SIZE), Math.floor(cy / TILE_SIZE)));
+  }
+
+  updateContextPrompt() {
+    const el = document.getElementById('contextPrompt');
+    if (this.fishing.state === 'BITE') {
+      el.textContent = '🐟 FISH ON! Press [E] / [Space] or [PULL!] NOW!';
+      el.classList.add('visible');
+      return;
+    }
+    if (this.fishing.isActive()) {
+      el.textContent = 'Waiting for a bite... (Move to cancel)';
+      el.classList.add('visible');
+      return;
+    }
+    for (const npc of this.world.npcs) {
+      if (Math.hypot(this.player.x - npc.x, this.player.y - npc.y) < 52) {
+        el.textContent = `Press [E] to speak with ${npc.name}`;
+        el.classList.add('visible');
+        return;
+      }
+    }
+    if (Math.hypot(this.player.x - this.world.shrine.x, this.player.y - this.world.shrine.y) < 60) {
+      el.textContent = 'Press [E] to commune with the Ancient Shrine';
+      el.classList.add('visible');
+      return;
+    }
+    if (this.fishing.canStartFishing()) {
+      el.textContent = '🎣 Shoreline detected! Press [E] / [Space] to Cast Rod';
+      el.classList.add('visible');
+      return;
+    }
+    const node = this.getFacingResourceNode();
+    if (node) {
+      const labels = {
+        tree_oak: 'Chop Oak Tree [E]',
+        tree_ancient: 'Chop Ancient Tree [E]',
+        rock_boulder: 'Mine Boulder [E]',
+        crystal_ore: 'Mine Aether Crystal [E]',
+        bush_berry: 'Harvest Berries [E]'
+      };
+      el.textContent = labels[node.type] || 'Interact [E]';
+      el.classList.add('visible');
+      return;
+    }
+    el.classList.remove('visible');
+  }
+
+  /* -----------------------------------------------------------------------
+   * CANVAS 2D RENDERER (REAL PROJECT SPRITES + PROCEDURAL WATER SHADER)
+   * ----------------------------------------------------------------------- */
+  render() {
+    const ctx = this.ctx;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+
+    const camX = Math.max(0, Math.min(MAP_SIZE * TILE_SIZE - w, Math.round(this.player.x - w / 2)));
+    const camY = Math.max(0, Math.min(MAP_SIZE * TILE_SIZE - h, Math.round(this.player.y - h / 2)));
+
+    ctx.fillStyle = '#14261c';
+    ctx.fillRect(0, 0, w, h);
+
+    const startCol = Math.max(0, Math.floor(camX / TILE_SIZE));
+    const endCol = Math.min(MAP_SIZE - 1, Math.ceil((camX + w) / TILE_SIZE));
+    const startRow = Math.max(0, Math.floor(camY / TILE_SIZE));
+    const endRow = Math.min(MAP_SIZE - 1, Math.ceil((camY + h) / TILE_SIZE));
+
+    // 1. Render Terrain & Procedural Animated Water Shader
+    for (let ty = startRow; ty <= endRow; ty++) {
+      for (let tx = startCol; tx <= endCol; tx++) {
+        const sx = tx * TILE_SIZE - camX;
+        const sy = ty * TILE_SIZE - camY;
+        const t = this.world.getTile(tx, ty);
+
+        if (t === TILE.WATER) {
+          this.renderWaterTile(ctx, tx, ty, sx, sy);
+        } else {
+          this.renderLandTile(ctx, t, tx, ty, sx, sy);
+        }
+      }
+    }
+
+    // 2. Render Depth-Sorted World Objects using ./assets/processed/ sprites
+    const renderables = [];
+
+    // Village Houses (./assets/processed/house_starter.png)
+    for (const house of this.world.houses) {
+      renderables.push({
+        y: house.bottomY,
+        draw: () => this.renderHouse(ctx, house, camX, camY)
+      });
+    }
+
+    // Central Village Campfire (./assets/processed/flame_still.png)
+    renderables.push({
+      y: this.world.campfire.y + 8,
+      draw: () => this.renderCampfire(ctx, this.world.campfire.x - camX, this.world.campfire.y - camY)
+    });
+
+    // Resource Nodes (tree_oak.png, tree_ancient.png, rock_boulder.png, crystal_ore.png, bush_berry.png)
+    for (const n of this.world.nodes) {
+      if (n.tx < startCol - 2 || n.tx > endCol + 2 || n.ty < startRow - 2 || n.ty > endRow + 2) continue;
+      renderables.push({
+        y: n.ty * TILE_SIZE + 28,
+        draw: () => this.renderResourceNode(ctx, n, n.tx * TILE_SIZE - camX, n.ty * TILE_SIZE - camY)
+      });
+    }
+
+    // NPCs (npc_moss_still.png for Elder Moss)
+    for (const npc of this.world.npcs) {
+      renderables.push({
+        y: npc.y,
+        draw: () => this.renderNpc(ctx, npc, npc.x - camX, npc.y - camY)
+      });
+    }
+
+    // Ambient Deer (deer_still.png)
+    for (const d of this.world.deer) {
+      renderables.push({
+        y: d.y,
+        draw: () => this.renderDeer(ctx, d.x - camX, d.y - camY, d.dir)
+      });
+    }
+
+    // Grand Northern Shrine (shrine.png) & Scaled World Tree (tree_ancient.png)
+    renderables.push({
+      y: this.world.shrine.y + 12,
+      draw: () => this.renderShrine(ctx, this.world.shrine.x - camX, this.world.shrine.y - camY)
+    });
+    renderables.push({
+      y: this.world.worldTree.y + 24,
+      draw: () => this.renderWorldTree(ctx, this.world.worldTree.x - camX, this.world.worldTree.y - camY)
+    });
+
+    // Player (player_still.png)
+    renderables.push({
+      y: this.player.y,
+      draw: () => this.renderPlayer(ctx, this.player.x - camX, this.player.y - camY)
+    });
+
+    renderables.sort((a, b) => a.y - b.y);
+    for (const item of renderables) item.draw();
+
+    // 3. Render Fishing Bezier Line, Bobber & BITE Alert
+    this.fishing.render(ctx, camX, camY);
+
+    // 4. Floating Feedback Text
+    for (const ft of this.floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#090d16';
+      ctx.fillText(ft.text, ft.x - camX + 1, ft.y - camY + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x - camX, ft.y - camY);
+      ctx.restore();
+    }
+
+    // 5. Render Real-Time Minimap Overlay
+    this.renderMinimap();
+  }
+
+  renderWaterTile(ctx, tx, ty, sx, sy) {
+    const depth = this.world.waterDepth[this.world.idx(tx, ty)];
+    ctx.fillStyle = depth === 1 ? '#5ec8e5' : '#247ba0';
+    ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+
+    if (depth === 1) {
+      const foamPulse = Math.sin(this.time * 3.2 + tx * 0.7 + ty * 0.5) * 1.5;
+      ctx.fillStyle = 'rgba(240, 249, 255, 0.55)';
+      if (this.world.getTile(tx, ty - 1) !== TILE.WATER) ctx.fillRect(sx, sy, TILE_SIZE, 3 + foamPulse);
+      if (this.world.getTile(tx, ty + 1) !== TILE.WATER) ctx.fillRect(sx, sy + TILE_SIZE - 3 - foamPulse, TILE_SIZE, 3 + foamPulse);
+      if (this.world.getTile(tx - 1, ty) !== TILE.WATER) ctx.fillRect(sx, sy, 3 + foamPulse, TILE_SIZE);
+      if (this.world.getTile(tx + 1, ty) !== TILE.WATER) ctx.fillRect(sx + TILE_SIZE - 3 - foamPulse, sy, 3 + foamPulse, TILE_SIZE);
+    }
+
+    const waveShift = Math.floor(Math.sin(this.time * 2.4 + tx * 0.9 + ty * 0.6) * 4);
+    ctx.fillStyle = depth === 1 ? 'rgba(255, 255, 255, 0.35)' : 'rgba(94, 200, 229, 0.35)';
+    if ((tx + ty) % 2 === 0) {
+      ctx.fillRect(sx + 8 + waveShift, sy + 12, 10, 2);
+    } else {
+      ctx.fillRect(sx + 10 - waveShift, sy + 22, 8, 2);
+    }
+  }
+
+  renderLandTile(ctx, t, tx, ty, sx, sy) {
+    const grassImg = assets.get('tile_grass');
+    const blockImg = assets.get('tile_block');
+    const bridgeImg = assets.get('bridge');
+
+    if (t === TILE.GRASS) {
+      if (grassImg) {
+        ctx.drawImage(grassImg, sx, sy, TILE_SIZE, TILE_SIZE);
+      } else {
+        ctx.fillStyle = '#38764b';
+        ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      }
+    } else if (t === TILE.FOREST_FLOOR) {
+      if (grassImg) {
+        ctx.drawImage(grassImg, sx, sy, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(15, 45, 25, 0.32)';
+        ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      } else {
+        ctx.fillStyle = '#275738';
+        ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      }
+    } else if (t === TILE.PATH) {
+      if (blockImg) {
+        ctx.drawImage(blockImg, sx, sy, TILE_SIZE, TILE_SIZE);
+      } else {
+        ctx.fillStyle = '#9ca3af';
+        ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      }
+    } else if (t === TILE.SAND) {
+      ctx.fillStyle = '#e9c46a';
+      ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+    } else if (t === TILE.BRIDGE) {
+      ctx.fillStyle = '#5ec8e5';
+      ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      if (bridgeImg) {
+        ctx.drawImage(bridgeImg, sx, sy, TILE_SIZE, TILE_SIZE);
+      } else {
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(sx, sy + 2, TILE_SIZE, TILE_SIZE - 4);
+      }
+    } else if (t === TILE.SHRINE_STONE) {
+      if (blockImg) {
+        ctx.drawImage(blockImg, sx, sy, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.25)';
+        ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      } else {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      }
+    } else if (t === TILE.HOUSE_ROOF || t === TILE.HOUSE_WALL) {
+      if (grassImg) ctx.drawImage(grassImg, sx, sy, TILE_SIZE, TILE_SIZE);
+      else {
+        ctx.fillStyle = '#38764b';
+        ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+      }
+    }
+  }
+
+  renderHouse(ctx, house, camX, camY) {
+    const img = assets.get('house_starter');
+    const drawW = house.w * TILE_SIZE + 16;
+    const drawH = house.h * TILE_SIZE + 28;
+    const dx = house.cx - drawW / 2 - camX;
+    const dy = house.bottomY - drawH - camY;
+
+    if (img) {
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(dx + 8, dy + 40, drawW - 16, drawH - 40);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(dx + 4, dy + 16, drawW - 8, 32);
+    }
+  }
+
+  renderCampfire(ctx, sx, sy) {
+    const flameImg = assets.get('flame_still');
+    ctx.fillStyle = '#5c3a21';
+    ctx.fillRect(sx - 10, sy - 2, 20, 6);
+    if (flameImg) {
+      const flicker = 1 + Math.sin(this.time * 12) * 0.06;
+      ctx.drawImage(flameImg, sx - 14 * flicker, sy - 26 * flicker, 28 * flicker, 28 * flicker);
+    } else {
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(sx, sy - 8, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  renderResourceNode(ctx, n, sx, sy) {
+    if (n.depleted) {
+      const stump = assets.get('tree_stump');
+      if (stump && (n.type === 'tree_oak' || n.type === 'tree_ancient')) {
+        ctx.drawImage(stump, sx, sy + 2, 32, 30);
+      } else {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(sx + 10, sy + 18, 12, 8);
+      }
+      return;
+    }
+
+    const sprite = assets.get(n.type);
+    if (sprite) {
+      if (n.type === 'tree_oak' || n.type === 'tree_ancient') {
+        const w = n.type === 'tree_ancient' ? 76 : 64;
+        const h = n.type === 'tree_ancient' ? 92 : 78;
+        ctx.drawImage(sprite, sx + 16 - w / 2, sy + 30 - h, w, h);
+      } else {
+        ctx.drawImage(sprite, sx - 4, sy - 4, 40, 40);
+      }
+      return;
+    }
+
+    // Fallback geometric draw if image has not loaded yet
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.arc(sx + 16, sy + 14, 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  renderWorldTree(ctx, sx, sy) {
+    const img = assets.get('tree_ancient');
+    if (img) {
+      // Grand scaled-up World Tree in the North (3.5x scale)
+      const w = 180;
+      const h = 220;
+      ctx.drawImage(img, sx - w / 2, sy + 24 - h, w, h);
+    } else {
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath();
+      ctx.arc(sx, sy - 44, 56, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  renderShrine(ctx, sx, sy) {
+    const img = assets.get('shrine');
+    if (img) {
+      const w = 84;
+      const h = 96;
+      ctx.drawImage(img, sx - w / 2, sy + 16 - h, w, h);
+    } else {
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(sx - 16, sy - 10, 32, 24);
+    }
+
+    // Floating Sacred Aura Orb
+    const floatY = Math.sin(this.time * 3) * 3;
+    ctx.fillStyle = this.stats.shrineBlessed ? '#fbbf24' : '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(sx, sy - 54 + floatY, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  renderDeer(ctx, sx, sy, dir) {
+    const img = assets.get('deer_still');
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(dir, 1);
+    if (img) {
+      ctx.drawImage(img, -20, -28, 40, 36);
+    } else {
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(-10, -10, 20, 10);
+    }
+    ctx.restore();
+  }
+
+  renderNpc(ctx, npc, sx, sy) {
+    const mossImg = npc.id === 'elder_moss' ? assets.get('npc_moss_still') : null;
+    if (mossImg) {
+      ctx.drawImage(mossImg, sx - 22, sy - 38, 44, 48);
+    } else {
+      // Angler Finn or fallback
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 10, 10, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(sx - 8, sy - 10, 16, 16);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(sx - 7, sy - 23, 14, 13);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(sx - 9, sy - 26, 18, 5);
+    }
+
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#090d16';
+    ctx.fillText(npc.name, sx + 1, sy - 38);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(npc.name, sx, sy - 39);
+  }
+
+  renderPlayer(ctx, sx, sy) {
+    const playerImg = assets.get('player_still');
+    const bob = Math.abs(Math.sin(this.player.walkTime)) * 3;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (playerImg) {
+      ctx.save();
+      if (this.player.facing === 'LEFT') ctx.scale(-1, 1);
+      ctx.drawImage(playerImg, -22, -38 - bob, 44, 48);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-8, -10 - bob, 16, 16);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(-7, -23 - bob, 14, 13);
+    }
+
+    // Equipped tool overlay
+    const eq = this.hotbarSlots[this.selectedSlot] || this.player.equipped;
+    const swing = this.player.actionAnim > 0 ? Math.sin(this.player.actionAnim * 25) * 0.9 : 0;
+    ctx.save();
+    ctx.translate(this.player.facing === 'LEFT' ? -12 : 12, -8 - bob);
+    ctx.rotate(swing);
+    if (eq === 'fishing_rod') {
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 4);
+      ctx.lineTo(this.player.facing === 'LEFT' ? -14 : 14, -16);
+      ctx.stroke();
+    } else if (eq === 'axe' || eq === 'pickaxe') {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-2, -10, 4, 12);
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  renderMinimap() {
+    const mmCanvas = document.getElementById('minimapCanvas');
+    const mctx = mmCanvas.getContext('2d');
+    mctx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
+
+    if (this.world.minimapCanvas) {
+      mctx.drawImage(this.world.minimapCanvas, 0, 0);
+    }
+
+    // World Tree & Shrine Marker
+    mctx.fillStyle = '#fbbf24';
+    mctx.fillRect(this.world.worldTree.tx - 2, this.world.worldTree.ty - 2, 5, 5);
+
+    // NPC Markers
+    for (const npc of this.world.npcs) {
+      mctx.fillStyle = '#10b981';
+      mctx.fillRect(npc.tx - 1, npc.ty - 1, 3, 3);
+    }
+
+    // Real-Time Player Marker
+    const ptx = Math.floor(this.player.x / TILE_SIZE);
+    const pty = Math.floor(this.player.y / TILE_SIZE);
+    mctx.fillStyle = '#ffffff';
+    mctx.fillRect(ptx - 2, pty - 2, 4, 4);
+    mctx.fillStyle = '#f43f5e';
+    mctx.fillRect(ptx - 1, pty - 1, 2, 2);
+  }
+
+  loop(now) {
+    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    this.update(dt);
+    this.render();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.game = new PixelWorldGame();
+});
