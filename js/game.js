@@ -290,6 +290,7 @@ buildWorld();
 const perf={draw:0,low:0,drops:0};
 const player={
   x:SPAWN.x,y:SPAWN.y,px:0,py:0,face:'down',walk:0,
+  hp:100,maxHp:100,invuln:0,
   inventory:{},hotbar:['fishing_rod','berries',null,null,null,null,null,null],slot:0,
   target:null,action:null,dialogue:false,tonic:0,sprint:false,wphase:0,animId:'player_idle',animT0:0
 };
@@ -757,6 +758,7 @@ function drawMinimap(force=false){
   mc.fillStyle='#22c55e';mc.fillRect(Math.round(npc.x)-1,Math.round(npc.y)-1,3,3);
   mc.fillStyle='#38bdf8';mc.fillRect(Math.round(anglerNpc.x)-1,Math.round(anglerNpc.y)-1,3,3);
 
+  if(PW.dungeon&&PW.dungeon.GateManager)PW.dungeon.GateManager.drawMinimap(mc);
   if(PW.bots)PW.bots.drawMinimap(mc);
 
   const px=Math.round(player.x),py=Math.round(player.y);
@@ -775,6 +777,15 @@ function getZoneLabel(x,y){
 
 const renderQueue=[];
 function draw(){
+  if(PW.dungeon&&PW.dungeon.active){
+    PW.dungeon.render(ctx,player,elapsed);
+    if(minimapTimer<=0){
+      minimapTimer=0.08;
+      const mm=$('minimap');
+      if(mm)PW.dungeon.DungeonManager.drawMinimap(mm.getContext('2d'),mm.width,mm.height,player);
+    }
+    return;
+  }
   ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232b';ctx.fillRect(0,0,W,H);
   if(AS.ready)drawGround();
   else{
@@ -801,6 +812,10 @@ function draw(){
     const bots=PW.bots.bots;
     for(let i=0;i<bots.length;i++){const b=bots[i];if(onScreen(b.x,b.y))renderQueue.push({d:b.x+b.y,t:6,o:b});}
   }
+  if(PW.dungeon&&PW.dungeon.GateManager){
+    const gates=PW.dungeon.GateManager.gates;
+    for(let i=0;i<gates.length;i++){const g=gates[i];if(onScreen(g.x,g.y))renderQueue.push({d:g.x+g.y,t:8,o:g});}
+  }
   renderQueue.push({d:npc.x+npc.y,t:4,o:npc});
   renderQueue.push({d:anglerNpc.x+anglerNpc.y,t:7,o:anglerNpc});
   renderQueue.push({d:player.x+player.y,t:5,o:player});
@@ -822,6 +837,7 @@ function draw(){
       case 5:drawPlayer();break;
       case 6:PW.bots.drawBot(ctx,o);break;
       case 7:drawAngler();break;
+      case 8:PW.dungeon.GateManager.drawGate(ctx,o,elapsed);break;
     }
   }
 
@@ -897,8 +913,13 @@ function nearest(){
 }
 
 function promptText(){
+  if(PW.dungeon&&PW.dungeon.active)return PW.dungeon.DungeonManager.getPrompt(player);
   if(fishing.state==='BITE')return'PULL! [E / Space]';
   if(fishing.state==='WAIT'||fishing.state==='CAST')return'Waiting for bite…';
+  if(PW.dungeon&&PW.dungeon.GateManager){
+    const g=PW.dungeon.GateManager.findNearestGate(player.x,player.y,46);
+    if(g)return`Enter [${g.difficulty}] Gate`;
+  }
   const t=player.target;
   if(t){
     if(t.promptFn)return t.promptFn();
@@ -918,8 +939,17 @@ function interact(){
   AU.unlock();
   if(paused())return;
   if(player.dialogue){advanceDialogue();return;}
+  if(PW.dungeon&&PW.dungeon.active){
+    PW.dungeon.DungeonManager.interact(player);
+    return;
+  }
   if(fishing.state!=='IDLE'){reelFishing();return;}
   if(player.action)return;
+
+  if(PW.dungeon&&PW.dungeon.GateManager){
+    const g=PW.dungeon.GateManager.findNearestGate(player.x,player.y,46);
+    if(g){PW.dungeon.DungeonManager.enterGate(g);return;}
+  }
 
   const t=player.target||nearest();
   if(!t){
@@ -959,10 +989,12 @@ const domCache={promptShow:false,promptText:'',progShow:false,zone:''};
 function update(dt){
   elapsed+=dt;
   if(minimapTimer>0)minimapTimer-=dt;
+  if(player.invuln>0)player.invuln=Math.max(0,player.invuln-dt);
   if(!paused()){
     game.stats.playSeconds+=dt;
     simulate(dt);
-    updateDeer(dt);
+    if(PW.dungeon&&PW.dungeon.active)PW.dungeon.DungeonManager.update(dt,player);
+    else updateDeer(dt);
     if(PW.bots)PW.bots.update(dt);
     updateFishing(dt);
     for(const f of fx)f.t+=dt;
@@ -977,10 +1009,12 @@ function update(dt){
   if(fpsTime>=.5){
     fps=Math.round(frames/fpsTime);frames=0;fpsTime=0;
     if(!document.hidden&&!paused()&&fps<38&&dpr>1){if(++perf.low>=6){dprCap=Math.max(1,dpr-.5);perf.low=0;perf.drops++;resize();}}else perf.low=0;
-    const zn=getZoneLabel(player.x,player.y);
+    const inDng=PW.dungeon&&PW.dungeon.active;
+    const zn=inDng?`Dungeon [${PW.dungeon.DungeonManager.difficulty}]`:getZoneLabel(player.x,player.y);
     if(zn!==domCache.zone){$('zoneName').textContent=zn;domCache.zone=zn;}
     const botCnt=PW.bots?PW.bots.bots.length:0;
-    $('debug').innerHTML=`PIXEL WORLD P07 · ${zn.toUpperCase()}<br>Pos (${Math.round(player.x)},${Math.round(player.y)}) · ${fps} FPS (${perf.draw.toFixed(1)}ms) · ${botCnt} Bots`;
+    const dtEl=$('debugText');
+    if(dtEl)dtEl.textContent=`PIXEL WORLD P08 · ${zn.toUpperCase()} · (${Math.round(player.x)},${Math.round(player.y)}) · ${fps} FPS`;
     if(botsOpen)renderBotsModal();
   }
 }
@@ -1006,10 +1040,12 @@ function simulate(dt){
       player.sprint=!!keys.has('shift');
       const speed=105*(player.sprint?1.6:1)*(player.tonic>0?1.3:1),sx=v.x*speed*dt,sy=v.y*.5*speed*dt;
       let nx=player.x+(sx/32+sy/16)/2,ny=player.y+(sy/16-sx/32)/2;
-      nx=Math.max(0.7,Math.min(MAP-1.7,nx));ny=Math.max(0.7,Math.min(MAP-1.7,ny));
-      if(blockedAt(nx,ny)){
-        if(!blockedAt(nx,player.y))ny=player.y;
-        else if(!blockedAt(player.x,ny))nx=player.x;
+      const maxCoord=(PW.dungeon&&PW.dungeon.active)?PW.dungeon.DUNGEON_SIZE-1.5:MAP-1.7;
+      nx=Math.max(0.7,Math.min(maxCoord,nx));ny=Math.max(0.7,Math.min(maxCoord,ny));
+      const isCol=(px,py)=>(PW.dungeon&&PW.dungeon.active)?PW.dungeon.DungeonManager.blockedAt(px,py):blockedAt(px,py);
+      if(isCol(nx,ny)){
+        if(!isCol(nx,player.y))ny=player.y;
+        else if(!isCol(player.x,ny))nx=player.x;
         else{nx=player.x;ny=player.y;}
       }
       player.x=nx;player.y=ny;player.walk+=dt;
@@ -1038,18 +1074,22 @@ function simulate(dt){
 const ITEM_META={
   wood:{name:'Oak Log',rarity:'common',icon:'item_log'},
   stone:{name:'Stone',rarity:'common',icon:'rock_boulder'},
-  berries:{name:'Wild Berries',rarity:'common',icon:'item_berries',edible:true,buff:20},
+  berries:{name:'Wild Berries',rarity:'common',icon:'item_berries',edible:true,buff:20,heal:12},
   crystal:{name:'Crystal',rarity:'rare',icon:'crystal_ore'},
+  crystal_pick:{name:'Crystal Pickaxe',rarity:'rare',emoji:'⛏️'},
+  lantern:{name:'Crystal Lantern',rarity:'rare',emoji:'🏮'},
+  dungeon_core:{name:'Dungeon Core',rarity:'legendary',emoji:'🔮'},
+  ancient_coin:{name:'Ancient Coin',rarity:'rare',emoji:'🪙'},
   fishing_rod:{name:'Fishing Rod',rarity:'rare',emoji:'🎣'},
-  fish_minnow:{name:'Silver Minnow',rarity:'common',emoji:'🐟',edible:true,buff:15},
-  fish_carp:{name:'River Carp',rarity:'common',emoji:'🐠',edible:true,buff:20},
-  fish_perch:{name:'Golden Perch',rarity:'common',emoji:'🐡',edible:true,buff:20},
-  fish_catfish:{name:'Mud Catfish',rarity:'common',emoji:'🐋',edible:true,buff:25},
-  fish_trout:{name:'Brook Trout',rarity:'rare',emoji:'🦈',edible:true,buff:35},
-  fish_eel:{name:'Electric Eel',rarity:'rare',emoji:'🐍',edible:true,buff:40},
-  fish_koi:{name:'Sunburst Koi',rarity:'rare',emoji:'🎏',edible:true,buff:45},
-  fish_crystal:{name:'Crystal Pike',rarity:'legendary',emoji:'💎',edible:true,buff:60},
-  fish_spirit:{name:'Spirit Leviathan',rarity:'legendary',emoji:'🐉',edible:true,buff:90}
+  fish_minnow:{name:'Silver Minnow',rarity:'common',emoji:'🐟',edible:true,buff:15,heal:15},
+  fish_carp:{name:'River Carp',rarity:'common',emoji:'🐠',edible:true,buff:20,heal:20},
+  fish_perch:{name:'Golden Perch',rarity:'common',emoji:'🐡',edible:true,buff:20,heal:22},
+  fish_catfish:{name:'Mud Catfish',rarity:'common',emoji:'🐋',edible:true,buff:25,heal:28},
+  fish_trout:{name:'Brook Trout',rarity:'rare',emoji:'🦈',edible:true,buff:35,heal:40},
+  fish_eel:{name:'Electric Eel',rarity:'rare',emoji:'🐍',edible:true,buff:40,heal:45},
+  fish_koi:{name:'Sunburst Koi',rarity:'rare',emoji:'🎏',edible:true,buff:45,heal:55},
+  fish_crystal:{name:'Crystal Pike',rarity:'legendary',emoji:'💎',edible:true,buff:60,heal:75},
+  fish_spirit:{name:'Spirit Leviathan',rarity:'legendary',emoji:'🐉',edible:true,buff:90,heal:100}
 };
 
 function addToHotbarIfSpace(id){
@@ -1096,9 +1136,53 @@ function consumeItem(id){
   if(!meta||!meta.edible||(player.inventory[id]||0)<=0)return;
   takeItems({[id]:1});
   player.tonic=Math.max(player.tonic,meta.buff||20);
+  const healed=healPlayer(meta.heal||15);
   AU.sfx('tonic');
-  toast(`Ate ${meta.name}! Speed boost for ${player.tonic}s`,2200);
+  toast(`Ate ${meta.name}! +${healed} HP & speed boost (${player.tonic}s)`,2400);
   refreshBag();autosave();
+}
+
+function updateHpHud(){
+  const fill=$('hpFill'),txt=$('hpText');
+  if(fill)fill.style.width=Math.max(0,Math.min(100,(player.hp/player.maxHp)*100))+'%';
+  if(txt)txt.textContent=`HP ${Math.ceil(player.hp)}/${player.maxHp}`;
+}
+
+function healPlayer(amt){
+  const before=player.hp;
+  player.hp=Math.min(player.maxHp,player.hp+amt);
+  updateHpHud();
+  return Math.round(player.hp-before);
+}
+
+function damagePlayer(amt,source){
+  if(player.invuln>0||player.hp<=0)return;
+  player.invuln=0.85;
+  player.hp=Math.max(0,player.hp-amt);
+  updateHpHud();
+  AU.sfx('error');
+  toast(`-${amt} HP from ${source}!`,1800,true);
+  if(player.hp<=0){
+    player.hp=Math.round(player.maxHp*0.5);
+    updateHpHud();
+    if(PW.dungeon&&PW.dungeon.active)PW.dungeon.DungeonManager.exitDungeon(true);
+  }
+}
+
+function getAttackPower(){
+  let atk=18;
+  if(game.progress.tools.axe)atk+=8;
+  if(game.progress.tools.pick)atk+=12;
+  if(game.progress.tools.crystal_pick)atk+=24;
+  if(game.progress.blessed)atk+=10;
+  return atk;
+}
+
+function addItem(id,qty=1){
+  player.inventory[id]=(player.inventory[id]||0)+qty;
+  addToHotbarIfSpace(id);
+  game.changed=true;
+  refreshBag();
 }
 
 let bagOpen=false,questOpen=false,botsOpen=false;
@@ -1120,17 +1204,29 @@ function toggleBotsModal(){
 function renderBotsModal(){
   const list=$('botsList');
   if(!list||!PW.bots)return;
+  const compId=PW.bots.companionId;
   list.innerHTML=PW.bots.bots.map(b=>{
-    const zn=getZoneLabel(b.x,b.y);
+    const isComp=compId===b.id;
+    const zn=isComp&&(PW.dungeon&&PW.dungeon.active)?'In Dungeon (Ally)':getZoneLabel(b.x,b.y);
+    const btn=isComp
+      ?`<button type="button" data-dismiss-bot="${b.id}" style="background:#7f1d1d;border-color:#ef4444;padding:3px 7px;font-size:10px">Dismiss</button>`
+      :`<button type="button" data-invite-bot="${b.id}" style="background:#14532d;border-color:#22c55e;padding:3px 7px;font-size:10px">Invite to Party</button>`;
     return `<div class="item" style="border-left:3px solid ${b.shirt.badge};flex-direction:column;align-items:flex-start">
-      <div style="display:flex;width:100%;justify-content:space-between;font-weight:bold">
-        <span style="color:${b.shirt.badge}">${b.name}</span>
-        <span style="color:#94a3b8;font-size:10px">Stage Q${b.questStage} · ${zn}</span>
+      <div style="display:flex;width:100%;justify-content:space-between;align-items:center;font-weight:bold">
+        <span style="color:${b.shirt.badge}">${b.name} ${isComp?'⭐':''}</span>
+        ${btn}
       </div>
+      <div style="font-size:10px;color:#94a3b8;margin-top:2px">Stage Q${b.questStage} · ${zn}</div>
       <div style="font-size:11px;color:#cbd5e1;margin-top:3px">Action: <b>${b.status}</b> · Wood ${b.inv.wood} · Stone ${b.inv.stone} · Crystal ${b.inv.crystal} · Fish ${b.inv.fish}</div>
     </div>`;
   }).join('');
 }
+$('botsList').addEventListener('click',e=>{
+  const inv=e.target.closest('[data-invite-bot]');
+  if(inv&&PW.bots){PW.bots.inviteCompanion(parseInt(inv.dataset.inviteBot,10));renderBotsModal();return;}
+  const dis=e.target.closest('[data-dismiss-bot]');
+  if(dis&&PW.bots){PW.bots.dismissCompanion();renderBotsModal();}
+});
 function selectSlot(i){player.slot=i;renderHotbar();}
 
 function refreshBag(){
@@ -1302,12 +1398,14 @@ function shrineUse(sh){
 
 const RECIPES=[
   {id:'fishing_rod',name:'Fishing Rod',desc:'Cast into lakes & rivers to catch 9 fish species',cost:{wood:2,stone:1},once:true,isItem:true},
-  {id:'axe',name:'Stone Axe',desc:'Chop trees 40% faster',cost:{wood:4,stone:2},once:true},
-  {id:'pick',name:'Stone Pickaxe',desc:'Mine rocks and crystals 40% faster',cost:{wood:3,stone:4},once:true},
-  {id:'tonic',name:'Berry Tonic',desc:'+30% move speed for 60 s',cost:{berries:3},once:false}
+  {id:'axe',name:'Stone Axe',desc:'Chop trees 40% faster (+8 ATK)',cost:{wood:4,stone:2},once:true},
+  {id:'pick',name:'Stone Pickaxe',desc:'Mine rocks & crystals 40% faster (+12 ATK)',cost:{wood:3,stone:4},once:true},
+  {id:'crystal_pick',name:'Crystal Pickaxe',desc:'Heavy dungeon weapon & crystal breaker (+24 ATK)',cost:{crystal:3,stone:3},once:true},
+  {id:'lantern',name:'Crystal Lantern',desc:'Illuminates dark 50×50 dungeon corridors',cost:{crystal:2,wood:2},once:true,isProgressFlag:'lantern'},
+  {id:'tonic',name:'Berry Tonic',desc:'+30% move speed for 60 s & +35 HP',cost:{berries:3},once:false}
 ];
 let craftOpen=false;
-const owned=r=>r.once&&(r.isItem?hasRod():game.progress.tools[r.id]);
+const owned=r=>r.once&&(r.isItem?hasRod():r.isProgressFlag?!!game.progress[r.isProgressFlag]:game.progress.tools[r.id]);
 const canCraft=r=>!owned(r)&&hasItems(r.cost);
 
 function openCraft(){
@@ -1325,8 +1423,9 @@ function craft(id){
   if(!canCraft(r)){toast(owned(r)?'You already have that.':'Not enough materials.',2000,true);AU.sfx('error');return false;}
   takeItems(r.cost);
   if(r.isItem){player.inventory[r.id]=(player.inventory[r.id]||0)+1;addToHotbarIfSpace(r.id);}
+  else if(r.isProgressFlag){game.progress[r.isProgressFlag]=true;}
   else if(r.once)game.progress.tools[r.id]=true;
-  else{player.tonic=60;AU.sfx('tonic');}
+  else{player.tonic=60;healPlayer(35);AU.sfx('tonic');}
   game.progress.crafted++;game.changed=true;
   toast('Crafted: '+r.name,2500);
   if(r.once)AU.sfx('craft');
@@ -1360,8 +1459,8 @@ let lastTap=0;
 canvas.addEventListener('pointerdown',e=>{if(!isCoarse)return;const now=Date.now();if(now-lastTap<280)interact();lastTap=now;});
 
 // 10. PROFILE, BACKWARD-COMPATIBLE SAVE/LOAD & AUTOSAVE
-const SAVE_FORMAT='pixel-world-save',SAVE_VERSION=4,MIN_VERSION=2,AUTOSAVE_KEY='pixelworld.autosave',SETTINGS_KEY='pixelworld.settings';
-const ITEM_IDS=['wood','stone','berries','crystal','fishing_rod',...FISH_TABLE.map(f=>f.id)];
+const SAVE_FORMAT='pixel-world-save',SAVE_VERSION=5,MIN_VERSION=2,AUTOSAVE_KEY='pixelworld.autosave',SETTINGS_KEY='pixelworld.settings';
+const ITEM_IDS=['wood','stone','berries','crystal','fishing_rod','crystal_pick','lantern','dungeon_core','ancient_coin',...FISH_TABLE.map(f=>f.id)];
 const RESPAWN={tree:30,rock:40,bush:20,crystal:60};
 const SHIRTS=[{name:'Blue',main:C.cloth,dark:C.clothDark},{name:'Green',main:C.grass,dark:C.grassDark},{name:'Gray',main:C.stone,dark:C.stoneDark},{name:'Sand',main:C.dirt,dark:C.dirtDark}];
 const FACES=['up','down','left','right'];
@@ -1401,10 +1500,11 @@ function snapshot(){
   return{
     game:'pixel-world',version:SAVE_VERSION,savedAt:Date.now(),
     profile:{name:game.profile.name,shirt:game.profile.shirt},
-    player:{x:round2(player.x),y:round2(player.y),face:player.face},
+    player:{x:round2(player.x),y:round2(player.y),face:player.face,hp:Math.round(player.hp),maxHp:player.maxHp},
     inventory:inv,hotbar:player.hotbar,
     stats:{playSeconds:Math.floor(game.stats.playSeconds),gathered:{...game.stats.gathered},fishCaught:game.stats.fishCaught||0,rareFishCaught:game.stats.rareFishCaught||0},
-    progress:{quest:game.progress.quest,tools:{...game.progress.tools},blessed:game.progress.blessed,crafted:game.progress.crafted},
+    progress:{quest:game.progress.quest,tools:{...game.progress.tools},blessed:game.progress.blessed,lantern:!!game.progress.lantern,crafted:game.progress.crafted},
+    dungeon:PW.dungeon?PW.dungeon.DungeonManager.serialize():null,
     world:{seed:SEED,mapSize:MAP,resources:resources.map(r=>({kind:r.kind,charges:r.charges,respawn:round2(Math.max(0,r.respawn))}))}
   };
 }
@@ -1444,11 +1544,12 @@ function sanitize(d){
   return{
     savedAt:clampNum(d.savedAt,0,Date.now(),Date.now()),
     profile:{name:cleanName(pr.name),shirt:Number.isInteger(pr.shirt)&&pr.shirt>=0&&pr.shirt<SHIRTS.length?pr.shirt:0},
-    player:{x:px,y:py,face:FACES.includes(p.face)?p.face:'down'},
+    player:{x:px,y:py,face:FACES.includes(p.face)?p.face:'down',hp:clampInt(p.hp,1,999,100),maxHp:clampInt(p.maxHp,50,999,100)},
     inventory,hotbar:hb,
     stats:{playSeconds:clampInt(st.playSeconds,0,1e9,0),gathered,fishCaught:clampInt(st.fishCaught,0,1e9,0),rareFishCaught:clampInt(st.rareFishCaught,0,1e9,0)},
     resources:res,
-    progress:{quest:clampInt(pg.quest,0,6,0),tools:{axe:tl.axe===true,pick:tl.pick===true},blessed:pg.blessed===true,crafted:clampInt(pg.crafted,0,1e6,0)}
+    dungeon:d.dungeon||null,
+    progress:{quest:clampInt(pg.quest,0,6,0),tools:{axe:tl.axe===true,pick:tl.pick===true,crystal_pick:tl.crystal_pick===true},blessed:pg.blessed===true,lantern:pg.lantern===true,crafted:clampInt(pg.crafted,0,1e6,0)}
   };
 }
 
@@ -1456,8 +1557,10 @@ function applySave(c){
   buildWorld();cam.init=false;
   game.profile={...c.profile};
   game.stats={playSeconds:c.stats.playSeconds,gathered:{...c.stats.gathered},fishCaught:c.stats.fishCaught||0,rareFishCaught:c.stats.rareFishCaught||0};
-  game.progress={quest:c.progress.quest,tools:{...c.progress.tools},blessed:c.progress.blessed,crafted:c.progress.crafted};
+  game.progress={quest:c.progress.quest,tools:{...c.progress.tools},blessed:c.progress.blessed,lantern:!!c.progress.lantern,crafted:c.progress.crafted};
   player.tonic=0;
+  player.hp=c.player.hp||100;player.maxHp=c.player.maxHp||100;
+  updateHpHud();
   for(const k of Object.keys(player.inventory))delete player.inventory[k];
   Object.assign(player.inventory,c.inventory);
   player.hotbar=[...c.hotbar];
@@ -1468,17 +1571,20 @@ function applySave(c){
   player.x=x;player.y=y;player.face=c.player.face;player.walk=0;player.action=null;player.dialogue=false;player.target=null;
   $('dialogue').style.display='none';closeCraft0();game.changed=false;game.started=true;refreshBag();
   if(PW.bots)PW.bots.reset(game.profile.name);
+  if(PW.dungeon)PW.dungeon.DungeonManager.restore(c.dungeon);
   drawMinimap(true);
   return{away,regrown};
 }
 
 function startNew(name,shirt){
   buildWorld();cam.init=false;game.profile={name:cleanName(name),shirt};game.stats=newStats();game.progress=newProgress();player.tonic=0;
+  player.hp=100;player.maxHp=100;updateHpHud();
   for(const k of Object.keys(player.inventory))delete player.inventory[k];
   player.hotbar=['fishing_rod','berries',null,null,null,null,null,null];
   Object.assign(player,{x:SPAWN.x,y:SPAWN.y,face:'down',walk:0,action:null,dialogue:false,target:null});
   $('dialogue').style.display='none';closeCraft0();game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();
   if(PW.bots)PW.bots.reset(game.profile.name);
+  if(PW.dungeon)PW.dungeon.DungeonManager.resetOverworld(SEED+777);
   drawMinimap(true);autosave();
 }
 
@@ -1572,8 +1678,13 @@ PW.worldApi={
   get resources(){return resources;},
   get fx(){return fx;},
   get elapsed(){return elapsed;},
+  get W(){return W;},
+  get H(){return H;},
+  cam,game,AU,
   iso,screenPos,distIso,blockedAt,inWater,onBridge,getZoneLabel,
-  getPlayer:()=>player
+  getPlayer:()=>player,
+  drawPlayerFn:drawPlayer,
+  damagePlayer,healPlayer,getAttackPower,addItem,toast,autosave
 };
 
 readSettings();showTitleMain();renderHotbar();

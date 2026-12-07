@@ -41,6 +41,33 @@ class BotManager{
   constructor(){
     this.bots=[];
     this.seedCounter=9001;
+    this.companionId=null;
+  }
+
+  getCompanion(){
+    if(this.companionId===null)return null;
+    return this.bots.find(b=>b.id===this.companionId)||null;
+  }
+
+  inviteCompanion(id){
+    const bot=this.bots.find(b=>b.id===id);
+    if(!bot)return false;
+    this.companionId=id;
+    bot.waypoints=[];
+    bot.state='FOLLOW';
+    bot.status='Party Companion';
+    this.say(bot,'Joined your party! Lead the way!',3.0);
+    return true;
+  }
+
+  dismissCompanion(){
+    const bot=this.getCompanion();
+    if(bot){
+      this.say(bot,'Heading back to explore solo!',2.5);
+      bot.state='THINK';
+      bot.stateTimer=0.5;
+    }
+    this.companionId=null;
   }
 
   generateUniqueName(rng,taken){
@@ -61,6 +88,7 @@ class BotManager{
   reset(playerName){
     const api=PW.worldApi;
     if(!api)return;
+    this.companionId=null;
     const rng=seededRng(this.seedCounter++);
     const taken=new Set();
     if(playerName)taken.add(String(playerName).trim().toLowerCase());
@@ -325,12 +353,53 @@ class BotManager{
     const api=PW.worldApi;
     if(!api)return;
     const pl=api.getPlayer();
+    const inDungeon=PW.dungeon&&PW.dungeon.active;
 
     for(const bot of this.bots){
       if(bot.bubbleTimer>0){
         bot.bubbleTimer=Math.max(0,bot.bubbleTimer-dt);
         if(bot.bubbleTimer===0)bot.bubble='';
       }
+
+      // Party Companion Mode (follows Player across Open World and inside 50x50 Dungeons)
+      if(bot.id===this.companionId&&pl){
+        bot.status=inDungeon?'Dungeon Ally':'Party Companion';
+        bot.atkCd=Math.max(0,(bot.atkCd||0)-dt);
+
+        if(inDungeon&&PW.dungeon.DungeonEnemy){
+          const enemy=PW.dungeon.DungeonEnemy.findNearestEnemy(bot.x,bot.y,3.2);
+          if(enemy){
+            const d=Math.hypot(enemy.x-bot.x,enemy.y-bot.y);
+            if(d>1.0){
+              const sp=3.1*dt,nx=bot.x+((enemy.x-bot.x)/d)*sp,ny=bot.y+((enemy.y-bot.y)/d)*sp;
+              if(!PW.dungeon.DungeonManager.blockedAt(nx,ny)){bot.x=nx;bot.y=ny;bot.walk+=dt;bot.wphase+=dt;}
+            }else if(bot.atkCd<=0){
+              bot.atkCd=1.1;
+              PW.dungeon.DungeonEnemy.damageEnemy(enemy,14,bot.x,bot.y);
+              this.say(bot,'Take that!',1.1);
+            }
+            continue;
+          }
+        }
+
+        const dx=pl.x-bot.x,dy=pl.y-bot.y,dist=Math.hypot(dx,dy);
+        if(dist>1.6){
+          const sp=3.35*dt;
+          let nx=bot.x+(dx/dist)*sp,ny=bot.y+(dy/dist)*sp;
+          const isBlocked=inDungeon?PW.dungeon.DungeonManager.blockedAt(nx,ny):api.blockedAt(nx,ny);
+          if(!isBlocked){
+            bot.x=nx;bot.y=ny;bot.walk+=dt;bot.wphase+=dt;
+            const sx=(dx-dy),sy=(dx+dy);
+            if(Math.abs(sy)>Math.abs(sx))bot.face=sy<0?'up':'down';
+            else bot.face=sx<0?'left':'right';
+          }
+        }else{
+          bot.walk=0;
+        }
+        continue;
+      }
+
+      if(inDungeon)continue;
 
       if(bot.state==='THINK'){
         bot.walk=0;
