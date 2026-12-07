@@ -769,11 +769,12 @@ const renderQueue=[];
 function draw(){
   try{
     if(PW.dungeon&&PW.dungeon.active){
-      PW.dungeon.render(ctx,player,elapsed);
+      if(typeof PW.dungeon.render==='function')PW.dungeon.render(ctx,player,elapsed);
+      else if(PW.dungeon.DungeonManager)PW.dungeon.DungeonManager.render(ctx,player,elapsed);
       if(minimapTimer<=0){
         minimapTimer=0.08;
         const mm=$('minimap');
-        if(mm)PW.dungeon.DungeonManager.drawMinimap(mm.getContext('2d'),mm.width,mm.height,player);
+        if(mm&&PW.dungeon.DungeonManager)PW.dungeon.DungeonManager.drawMinimap(mm.getContext('2d'),mm.width,mm.height,player);
       }
       return;
     }
@@ -1020,7 +1021,15 @@ function update(dt){
 function simulate(dt){
   for(const r of resources){if(r.charges===0&&r.respawn>0){r.respawn-=dt;if(r.respawn<=0){r.charges=r.max;r.respawn=0;}}}
   if(player.tonic>0){const b=Math.ceil(player.tonic);player.tonic=Math.max(0,player.tonic-dt);if(Math.ceil(player.tonic)!==b)updateQuestHud();if(player.tonic===0)toast('The tonic wears off.');}
-  const nearWater=inWater(Math.round(player.x),Math.round(player.y+2))||inWater(Math.round(player.x),Math.round(player.y-2));
+  const inDng=PW.dungeon&&PW.dungeon.active;
+  let nearWater=false;
+  if(!inDng){
+    const gx=Math.floor(player.x),gy=Math.floor(player.y);
+    if(gx>=0&&gx<MAP){
+      if(gy+2<MAP&&waterDepth[(gy+2)*MAP+gx]>0)nearWater=true;
+      else if(gy-2>=0&&waterDepth[(gy-2)*MAP+gx]>0)nearWater=true;
+    }
+  }
   AU.water(nearWater?0.75:0.1);
 
   if(!player.dialogue){
@@ -1575,6 +1584,7 @@ function applySave(c){
   for(const r of resources)if(r.charges===0){r.respawn-=away;if(r.respawn<=0){r.charges=r.max;r.respawn=0;regrown++;}}
   let x=c.player.x,y=c.player.y;if(blockedAt(x,y)){x=SPAWN.x;y=SPAWN.y;}
   player.x=x;player.y=y;player.face=c.player.face;player.walk=0;player.action=null;player.dialogue=false;player.target=null;
+  cancelFishing(null);
   $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;
   $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;
   game.changed=false;game.started=true;refreshBag();
@@ -1591,6 +1601,7 @@ function startNew(name,shirt){
   for(const k of Object.keys(player.inventory))delete player.inventory[k];
   player.hotbar=['fishing_rod','berries',null,null,null,null,null,null];
   Object.assign(player,{x:SPAWN.x,y:SPAWN.y,face:'down',walk:0,action:null,dialogue:false,target:null});
+  cancelFishing(null);
   $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;
   $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;
   game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();
@@ -1708,6 +1719,7 @@ PW.worldApi={
   iso,screenPos,distIso,blockedAt,inWater,onBridge,getZoneLabel,
   getPlayer:()=>player,
   drawPlayerFn:drawPlayer,
+  cancelFishing,
   damagePlayer,healPlayer,getAttackPower,addItem,toast,autosave
 };
 

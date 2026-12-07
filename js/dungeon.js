@@ -1136,6 +1136,7 @@ const DungeonEnemy={
 // ============================================================================
 // 6. MAZE RENDERER (Dedicated Isometric 2:1 64x32 Dungeon Renderer)
 // ============================================================================
+const mazeRenderQueue=[];
 const MazeRenderer={
   drawWallBlock(ctx,gx,gy,cracked=false){
     const api=PW.worldApi;
@@ -1279,7 +1280,7 @@ const MazeRenderer={
     this.drawPortal(ctx,layout.spawnPoint,'Return Portal','#38bdf8',elapsed);
     this.drawPortal(ctx,layout.exitPoint,'Exit Gate Portal','#4ade80',elapsed);
 
-    const queue=[];
+    mazeRenderQueue.length=0;
     for(let y=y0;y<=y1;y++){
       for(let x=x0;x<=x1;x++){
         if(layout.grid[y*N+x]===0){
@@ -1288,16 +1289,21 @@ const MazeRenderer={
             const nx=x+ox,ny=y+oy;
             if(nx>=0&&ny>=0&&nx<N&&ny<N&&layout.grid[ny*N+nx]>0){adjFloor=true;break;}
           }
-          if(adjFloor)queue.push({d:x+y+1,fn:()=>this.drawWallBlock(ctx,x,y,false)});
+          if(adjFloor)mazeRenderQueue.push({d:x+y+1,k:0,x,y});
         }
       }
     }
 
-    queue.push({d:player.x+player.y,fn:()=>api.drawPlayerFn()});
-    if(companion&&PW.bots)queue.push({d:companion.x+companion.y,fn:()=>PW.bots.drawBot(ctx,companion)});
-    queue.sort((a,b)=>a.d-b.d);
+    mazeRenderQueue.push({d:player.x+player.y,k:1});
+    if(companion&&PW.bots)mazeRenderQueue.push({d:companion.x+companion.y,k:2});
+    mazeRenderQueue.sort((a,b)=>a.d-b.d);
 
-    for(const item of queue)item.fn();
+    for(let i=0;i<mazeRenderQueue.length;i++){
+      const item=mazeRenderQueue[i];
+      if(item.k===0)this.drawWallBlock(ctx,item.x,item.y,false);
+      else if(item.k===1)api.drawPlayerFn();
+      else if(item.k===2)PW.bots.drawBot(ctx,companion);
+    }
     TrapSystem.drawDoorsAndArrows(ctx);
     DungeonLoot.draw(ctx,elapsed);
     DungeonEnemy.draw(ctx,elapsed);
@@ -1370,12 +1376,14 @@ const DungeonManager={
       pl.y=this.layout.spawnPoint.y;
       pl.action=null;
       pl.target=null;
+      if(api.cancelFishing)api.cancelFishing(null);
       api.cam.init=false;
 
       const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
       if(comp){
-        comp.x=pl.x+0.8;
-        comp.y=pl.y+0.8;
+        const cx=pl.x+0.8,cy=pl.y+0.8;
+        comp.x=this.blockedAt(cx,cy)?pl.x:cx;
+        comp.y=this.blockedAt(cx,cy)?pl.y:cy;
         comp.waypoints=[];
         comp.state='FOLLOW';
       }
@@ -1406,16 +1414,22 @@ const DungeonManager={
     try{
       const pl=api.getPlayer();
       const ret=this.returnPos||{x:api.SPAWN.x,y:api.SPAWN.y};
-      pl.x=Math.max(1.5,Math.min(api.MAP-2.5,Number(ret.x)||api.SPAWN.x));
-      pl.y=Math.max(1.5,Math.min(api.MAP-2.5,Number(ret.y)||api.SPAWN.y));
+      let rx=Math.max(1.5,Math.min(api.MAP-2.5,Number(ret.x)||api.SPAWN.x));
+      let ry=Math.max(1.5,Math.min(api.MAP-2.5,Number(ret.y)||api.SPAWN.y));
+      if(api.blockedAt&&api.blockedAt(rx,ry)){rx=api.SPAWN.x;ry=api.SPAWN.y;}
+      pl.x=rx;
+      pl.y=ry;
       pl.action=null;
       pl.target=null;
+      if(api.cancelFishing)api.cancelFishing(null);
       api.cam.init=false;
 
       const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
       if(comp){
-        comp.x=pl.x+1.0;
-        comp.y=pl.y+1.0;
+        const cx=pl.x+1.0,cy=pl.y+1.0;
+        const safe=api.blockedAt&&api.blockedAt(cx,cy);
+        comp.x=safe?pl.x:cx;
+        comp.y=safe?pl.y:cy;
         comp.waypoints=[];
       }
 
@@ -1641,6 +1655,8 @@ PW.dungeon={
   DungeonLoot,
   DungeonEnemy,
   DungeonManager,
-  get active(){return DungeonManager.active;}
+  get active(){return DungeonManager.active;},
+  update(dt,player){return DungeonManager.update(dt,player);},
+  render(ctx,player,elapsed){return DungeonManager.render(ctx,player,elapsed);}
 };
 })();

@@ -1,6 +1,6 @@
-/* Pixel World P07 — Autonomous Player-Bots Module (js/bot.js)
+/* Pixel World P08 — Autonomous Player-Bots & Party Companion Module (js/bot.js)
    Spawns self-named AI adventurers that navigate roads and bridges, gather wood/stone/berries/crystals,
-   fish at the twin lakes, pray at the Northern Shrine, and progress through quests autonomously. */
+   fish at the twin lakes, pray at the Northern Shrine, and accompany the player into 50x50 dungeons. */
 (function(){
 'use strict';
 const PW=window.PW=window.PW||{};
@@ -383,7 +383,9 @@ class BotManager{
         }
 
         const dx=pl.x-bot.x,dy=pl.y-bot.y,dist=Math.hypot(dx,dy);
-        if(dist>1.6){
+        if(dist>12){
+          bot.x=pl.x;bot.y=pl.y;bot.walk=0;
+        }else if(dist>1.6){
           const sp=3.35*dt;
           let nx=bot.x+(dx/dist)*sp,ny=bot.y+(dy/dist)*sp;
           const isBlocked=inDungeon?PW.dungeon.DungeonManager.blockedAt(nx,ny):api.blockedAt(nx,ny);
