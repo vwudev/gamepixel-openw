@@ -17,18 +17,14 @@ const TILE_W=64,TILE_H=32,MAP=100,SEED=1337;
 const SPAWN={x:50,y:51};
 
 function isLakeOrRiver(x,y){
-  // Western Mirror Lake centered at (21, 50)
   const dxW=(x-21)/8.8,dyW=(y-50)/9.2;
   if(dxW*dxW+dyW*dyW<=1.0)return true;
-  // Eastern Sunburst Lake centered at (79, 50)
   const dxE=(x-79)/8.8,dyE=(y-50)/9.2;
   if(dxE*dxE+dyE*dyE<=1.0)return true;
-  // Connecting Winding River south of village (centered cleanly at y=66 when x=50)
   if(x>=24&&x<=76){
     const ry=66+Math.sin((x-50)*0.11)*1.8;
     if(Math.abs(y-ry)<=1.35)return true;
   }
-  // Northern Brook feeding Eastern Lake (centered cleanly at x=74 when y=33)
   if(y>=22&&y<=43){
     const bx=74+Math.sin((y-33)*0.22)*1.5;
     if(Math.abs(x-bx)<=1.15)return true;
@@ -36,7 +32,6 @@ function isLakeOrRiver(x,y){
   return false;
 }
 
-// Wide, bank-to-bank wooden bridges with generous walkable clearance
 const BRIDGES=[
   {x:50.0,y:66.0,hw:1.75,hh:3.1,dir:'ns'},
   {x:30.2,y:50.0,hw:3.4,hh:1.65,dir:'ew'},
@@ -69,9 +64,14 @@ const AU=window.PW&&window.PW.audio||{sfx(){},unlock(){},water(){},configure(){}
 let rawDt=0,W=640,H=360,dpr=1,last=0,elapsed=0,fps=0,frames=0,fpsTime=0,dprCap=2;
 function resize(){
   const d=Math.min(devicePixelRatio||1,2,dprCap);
-  canvas.width=Math.floor(innerWidth*d);canvas.height=Math.floor(innerHeight*d);
-  canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';
-  ctx.setTransform(d,0,0,d,0,0);W=innerWidth;H=innerHeight;dpr=d;
+  canvas.width=Math.max(1,Math.floor(innerWidth*d));
+  canvas.height=Math.max(1,Math.floor(innerHeight*d));
+  canvas.style.width=innerWidth+'px';
+  canvas.style.height=innerHeight+'px';
+  ctx.setTransform(d,0,0,d,0,0);
+  W=Math.max(1,innerWidth);
+  H=Math.max(1,innerHeight);
+  dpr=d;
 }
 addEventListener('resize',resize);resize();
 
@@ -83,7 +83,7 @@ let world=[],tileGrid=[],waterDepth=new Uint8Array(MAP*MAP),resources=[],decor=[
 let npc={x:52,y:50,name:'Elder Moss',lines:[
   'Welcome to the expanded Pixel World, traveler!',
   'Chop trees, mine stones, pick berries, or craft a Fishing Rod at the campfire to fish in the East and West lakes.',
-  'To the far North stands the great World Tree and Ancient Shrine. Cross the southern river bridge to find crystals!'
+  'Watch out for glowing Rift Gates! Step up and press E to enter procedural 50x50 dungeons.'
 ]};
 let anglerNpc={x:33.5,y:48.5,name:'Angler Finn',lines:[
   'Ahoy! The West and East lakes teem with 9 species of fish.',
@@ -149,7 +149,6 @@ function placeScenery(rng){
   structs=[];deer=[];fx=[];flies=[];
   const add=s=>{structs.push(s);decor=decor.filter(d=>Math.hypot(d.x-s.x,d.y-s.y)>(s.clear||2));return s;};
 
-  // Expanded Central Village (4 Houses, Fences, Campfire)
   add({kind:'house',x:42,y:42,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
   add({kind:'house',x:58,y:42,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
   add({kind:'house',x:42,y:57,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
@@ -163,7 +162,6 @@ function placeScenery(rng){
   add({kind:'campfire',x:50,y:48.5,clear:1.2,col:[[0,0,10]],prompt:'Craft at campfire',reach:48,onUse:openCraft});
   flies.push({x:51,y:47.5});
 
-  // Grand Scaled-Up World Tree & Ancient Shrine in the North
   add({kind:'world_tree',x:50,y:11.5,still:'tree_ancient',scale:2.35,shadow:135,clear:4.5,col:grid(3,24)});
   add({kind:'shrine',x:50,y:17,still:'shrine',scale:1.45,shadow:62,clear:3.0,col:[[0,0,26]],prompt:'Examine shrine',promptFn:shrinePrompt,onUse:shrineUse,reach:54,idx:0,
     lines:[
@@ -174,13 +172,11 @@ function placeScenery(rng){
   });
   flies.push({x:50,y:16},{x:48,y:13},{x:52,y:13});
 
-  // Flanking Ancient Trees
   add({kind:'ancient',x:42,y:14.5,still:'tree_ancient',scale:1.25,shadow:74,clear:3,col:[[0,0,18]]});
   add({kind:'ancient',x:58,y:14.5,still:'tree_ancient',scale:1.25,shadow:74,clear:3,col:[[0,0,18]]});
   add({kind:'ancient',x:16,y:20,still:'tree_ancient',shadow:64,clear:3,col:[[0,0,18]]});
   add({kind:'ancient',x:84,y:20,still:'tree_ancient',shadow:64,clear:3,col:[[0,0,18]]});
 
-  // Decorative Rock Clusters
   for(let i=0,n=0;i<260&&n<14;i++){
     const x=6+rng()*(MAP-12),y=6+rng()*(MAP-12);
     if(clearOf(x,y,3.2)&&decor.every(d=>Math.hypot(d.x-x,d.y-y)>2.5)){
@@ -189,7 +185,6 @@ function placeScenery(rng){
     }
   }
 
-  // Wildlife Deer across zones
   const deerHomes=[[36,32],[64,32],[34,74],[66,74],[22,26],[78,26]];
   deerHomes.forEach(([hx,hy],n)=>{
     deer.push({x:hx,y:hy,hx,hy,state:'idle',timer:1+rng()*3,tx:hx,ty:hy,flip:false,id:n,rng:randGen(SEED+77+n)});
@@ -709,11 +704,9 @@ function drawFishing(){
   const rodX=pp.x+(player.face==='left'?-12:12),rodY=pp.y-28;
 
   ctx.save();
-  // Fishing rod shaft
   ctx.strokeStyle='#a16207';ctx.lineWidth=2.5;
   ctx.beginPath();ctx.moveTo(pp.x+(player.face==='left'?-4:4),pp.y-18);ctx.lineTo(rodX,rodY);ctx.stroke();
 
-  // Quadratic Bezier fishing line
   const sag=fishing.state==='BITE'?2:10+Math.sin(elapsed*4)*2;
   ctx.strokeStyle='rgba(244,241,222,0.85)';ctx.lineWidth=1.2;
   ctx.beginPath();
@@ -721,18 +714,15 @@ function drawFishing(){
   ctx.quadraticCurveTo((rodX+bp.x)*0.5,Math.max(rodY,bp.y)+sag,bp.x,bp.y);
   ctx.stroke();
 
-  // Water ripples
   const r1=((fishing.ripple%1)*16)+4;
   ctx.strokeStyle=fishing.state==='BITE'?'rgba(254,240,138,0.85)':'rgba(224,242,254,0.55)';
   ctx.lineWidth=1.4;
   ctx.beginPath();ctx.ellipse(bp.x,bp.y,r1,r1*0.5,0,0,Math.PI*2);ctx.stroke();
 
-  // Bobber
   const bobY=bp.y+(fishing.state==='BITE'?Math.sin(elapsed*28)*3:Math.sin(elapsed*4)*1.5);
   ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,Math.PI,0);ctx.fill();
   ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,0,Math.PI);ctx.fill();
 
-  // BITE Alert [!]
   if(fishing.state==='BITE'){
     const ay=Math.round(pp.y)-64;
     ctx.fillStyle='#f59e0b';ctx.strokeStyle='#121621';ctx.lineWidth=3;
@@ -777,88 +767,92 @@ function getZoneLabel(x,y){
 
 const renderQueue=[];
 function draw(){
-  if(PW.dungeon&&PW.dungeon.active){
-    PW.dungeon.render(ctx,player,elapsed);
-    if(minimapTimer<=0){
-      minimapTimer=0.08;
-      const mm=$('minimap');
-      if(mm)PW.dungeon.DungeonManager.drawMinimap(mm.getContext('2d'),mm.width,mm.height,player);
+  try{
+    if(PW.dungeon&&PW.dungeon.active){
+      PW.dungeon.render(ctx,player,elapsed);
+      if(minimapTimer<=0){
+        minimapTimer=0.08;
+        const mm=$('minimap');
+        if(mm)PW.dungeon.DungeonManager.drawMinimap(mm.getContext('2d'),mm.width,mm.height,player);
+      }
+      return;
     }
-    return;
-  }
-  ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232b';ctx.fillRect(0,0,W,H);
-  if(AS.ready)drawGround();
-  else{
-    const b=getVisibleBounds(2);
-    for(let y=b.y0;y<=b.y1;y++){
-      for(let x=b.x0;x<=b.x1;x++){
-        const t=tileGrid[y*MAP+x];
-        if(!t||t.type==='water')continue;
-        const p=screenPos(t.x,t.y);
-        tile(t,ctx,Math.round(p.x),Math.round(p.y));
+    ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232b';ctx.fillRect(0,0,W,H);
+    if(AS.ready)drawGround();
+    else{
+      const b=getVisibleBounds(2);
+      for(let y=b.y0;y<=b.y1;y++){
+        for(let x=b.x0;x<=b.x1;x++){
+          const t=tileGrid[y*MAP+x];
+          if(!t||t.type==='water')continue;
+          const p=screenPos(t.x,t.y);
+          tile(t,ctx,Math.round(p.x),Math.round(p.y));
+        }
       }
     }
-  }
 
-  drawWater();
-  drawBridges();
+    drawWater();
+    drawBridges();
 
-  renderQueue.length=0;
-  for(let i=0;i<decor.length;i++){const o=decor[i];if(onScreen(o.x,o.y))renderQueue.push({d:o.x+o.y,t:0,o});}
-  for(let i=0;i<resources.length;i++){const o=resources[i];if(onScreen(o.x,o.y))renderQueue.push({d:o.x+o.y,t:1,o});}
-  for(let i=0;i<structs.length;i++){const s=structs[i];if(onScreen(s.x,s.y))renderQueue.push({d:s.x+s.y+(s.bias||0),t:2,o:s});}
-  for(let i=0;i<deer.length;i++){const d=deer[i];if(onScreen(d.x,d.y))renderQueue.push({d:d.x+d.y,t:3,o:d});}
-  if(PW.bots){
-    const bots=PW.bots.bots;
-    for(let i=0;i<bots.length;i++){const b=bots[i];if(onScreen(b.x,b.y))renderQueue.push({d:b.x+b.y,t:6,o:b});}
-  }
-  if(PW.dungeon&&PW.dungeon.GateManager){
-    const gates=PW.dungeon.GateManager.gates;
-    for(let i=0;i<gates.length;i++){const g=gates[i];if(onScreen(g.x,g.y))renderQueue.push({d:g.x+g.y,t:8,o:g});}
-  }
-  renderQueue.push({d:npc.x+npc.y,t:4,o:npc});
-  renderQueue.push({d:anglerNpc.x+anglerNpc.y,t:7,o:anglerNpc});
-  renderQueue.push({d:player.x+player.y,t:5,o:player});
-  renderQueue.sort((a,b)=>a.d-b.d);
-
-  for(let i=0;i<renderQueue.length;i++){
-    const item=renderQueue[i],o=item.o;
-    switch(item.t){
-      case 0:drawTree(o.x,o.y,false,(hash(o.y,o.x)&1)===1);break;
-      case 1:
-        if(o.kind==='tree')drawTree(o.x,o.y,o.charges===0,(hash(o.y,o.x)&1)===1);
-        else if(o.kind==='rock')drawRock(o);
-        else if(o.kind==='crystal')drawCrystal(o);
-        else drawBush(o);
-        break;
-      case 2:drawStruct(o);break;
-      case 3:drawDeer(o);break;
-      case 4:drawNpc();break;
-      case 5:drawPlayer();break;
-      case 6:PW.bots.drawBot(ctx,o);break;
-      case 7:drawAngler();break;
-      case 8:PW.dungeon.GateManager.drawGate(ctx,o,elapsed);break;
+    renderQueue.length=0;
+    for(let i=0;i<decor.length;i++){const o=decor[i];if(onScreen(o.x,o.y))renderQueue.push({d:o.x+o.y,t:0,o});}
+    for(let i=0;i<resources.length;i++){const o=resources[i];if(onScreen(o.x,o.y))renderQueue.push({d:o.x+o.y,t:1,o});}
+    for(let i=0;i<structs.length;i++){const s=structs[i];if(onScreen(s.x,s.y))renderQueue.push({d:s.x+s.y+(s.bias||0),t:2,o:s});}
+    for(let i=0;i<deer.length;i++){const d=deer[i];if(onScreen(d.x,d.y))renderQueue.push({d:d.x+d.y,t:3,o:d});}
+    if(PW.bots){
+      const bots=PW.bots.bots;
+      for(let i=0;i<bots.length;i++){const b=bots[i];if(onScreen(b.x,b.y))renderQueue.push({d:b.x+b.y,t:6,o:b});}
     }
+    if(PW.dungeon&&PW.dungeon.GateManager){
+      const gates=PW.dungeon.GateManager.gates;
+      for(let i=0;i<gates.length;i++){const g=gates[i];if(onScreen(g.x,g.y))renderQueue.push({d:g.x+g.y,t:8,o:g});}
+    }
+    renderQueue.push({d:npc.x+npc.y,t:4,o:npc});
+    renderQueue.push({d:anglerNpc.x+anglerNpc.y,t:7,o:anglerNpc});
+    renderQueue.push({d:player.x+player.y,t:5,o:player});
+    renderQueue.sort((a,b)=>a.d-b.d);
+
+    for(let i=0;i<renderQueue.length;i++){
+      const item=renderQueue[i],o=item.o;
+      switch(item.t){
+        case 0:drawTree(o.x,o.y,false,(hash(o.y,o.x)&1)===1);break;
+        case 1:
+          if(o.kind==='tree')drawTree(o.x,o.y,o.charges===0,(hash(o.y,o.x)&1)===1);
+          else if(o.kind==='rock')drawRock(o);
+          else if(o.kind==='crystal')drawCrystal(o);
+          else drawBush(o);
+          break;
+        case 2:drawStruct(o);break;
+        case 3:drawDeer(o);break;
+        case 4:drawNpc();break;
+        case 5:drawPlayer();break;
+        case 6:PW.bots.drawBot(ctx,o);break;
+        case 7:drawAngler();break;
+        case 8:PW.dungeon.GateManager.drawGate(ctx,o,elapsed);break;
+      }
+    }
+
+    drawFishing();
+
+    for(const s of structs)if(s.kind==='campfire'&&onScreen(s.x,s.y)){const p=screenPos(s.x,s.y);SP.glow(ctx,p.x,p.y-12,95,.22+.05*Math.sin(elapsed*9));}
+    flies.forEach((f,i)=>{if(onScreen(f.x,f.y)){const p=screenPos(f.x,f.y);SP.anim(ctx,'fireflies',elapsed,p.x,p.y-26,{phase:i*.37,alpha:.9});}});
+    for(const f of fx){const p=screenPos(f.x,f.y),k=f.t/.6;SP.still(ctx,'vfx_spark',p.x,p.y-22,{scale:(f.big?.9:.45)+.8*k,alpha:1-k});}
+    vignette();
+    if(PW.dungeon&&PW.dungeon.GateManager)PW.dungeon.GateManager.drawRadarIndicator(ctx,player);
+
+    if(game.started){
+      const pp=screenPos(player.x,player.y);
+      ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';
+      ctx.lineWidth=3;ctx.strokeStyle=C.outline;
+      ctx.strokeText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);
+      ctx.fillStyle=C.cream;
+      ctx.fillText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);
+      ctx.textAlign='left';
+    }
+    drawMinimap();
+  }catch(err){
+    if(PW.dungeon&&PW.dungeon.ErrorGuard)PW.dungeon.ErrorGuard.record('draw',err);
   }
-
-  drawFishing();
-
-  for(const s of structs)if(s.kind==='campfire'&&onScreen(s.x,s.y)){const p=screenPos(s.x,s.y);SP.glow(ctx,p.x,p.y-12,95,.22+.05*Math.sin(elapsed*9));}
-  flies.forEach((f,i)=>{if(onScreen(f.x,f.y)){const p=screenPos(f.x,f.y);SP.anim(ctx,'fireflies',elapsed,p.x,p.y-26,{phase:i*.37,alpha:.9});}});
-  for(const f of fx){const p=screenPos(f.x,f.y),k=f.t/.6;SP.still(ctx,'vfx_spark',p.x,p.y-22,{scale:(f.big?.9:.45)+.8*k,alpha:1-k});}
-  vignette();
-  if(PW.dungeon&&PW.dungeon.GateManager)PW.dungeon.GateManager.drawRadarIndicator(ctx,player);
-
-  if(game.started){
-    const pp=screenPos(player.x,player.y);
-    ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';
-    ctx.lineWidth=3;ctx.strokeStyle=C.outline;
-    ctx.strokeText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);
-    ctx.fillStyle=C.cream;
-    ctx.fillText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);
-    ctx.textAlign='left';
-  }
-  drawMinimap();
 }
 
 // 7. INPUT, HOTBAR, QUESTS & CAMPFIRE CRAFTING
@@ -991,18 +985,22 @@ function update(dt){
   elapsed+=dt;
   if(minimapTimer>0)minimapTimer-=dt;
   if(player.invuln>0)player.invuln=Math.max(0,player.invuln-dt);
-  if(!paused()){
-    game.stats.playSeconds+=dt;
-    simulate(dt);
-    if(PW.dungeon&&PW.dungeon.active)PW.dungeon.DungeonManager.update(dt,player);
-    else updateDeer(dt);
-    if(PW.bots)PW.bots.update(dt);
-    updateFishing(dt);
-    for(const f of fx)f.t+=dt;
-    fx=fx.filter(f=>f.t<.6);
-  }else{
-    if(domCache.promptShow){$('prompt').style.display='none';domCache.promptShow=false;}
-    if(domCache.progShow){$('progressWrap').style.display='none';domCache.progShow=false;}
+  try{
+    if(!paused()){
+      game.stats.playSeconds+=dt;
+      simulate(dt);
+      if(PW.dungeon&&PW.dungeon.active)PW.dungeon.DungeonManager.update(dt,player);
+      else updateDeer(dt);
+      if(PW.bots)PW.bots.update(dt);
+      updateFishing(dt);
+      for(const f of fx)f.t+=dt;
+      fx=fx.filter(f=>f.t<.6);
+    }else{
+      if(domCache.promptShow){$('prompt').style.display='none';domCache.promptShow=false;}
+      if(domCache.progShow){$('progressWrap').style.display='none';domCache.progShow=false;}
+    }
+  }catch(err){
+    if(PW.dungeon&&PW.dungeon.ErrorGuard)PW.dungeon.ErrorGuard.record('update',err);
   }
   updateCamera(dt);
   const t0=performance.now();draw();perf.draw+=(performance.now()-t0-perf.draw)*.1;
@@ -1013,7 +1011,6 @@ function update(dt){
     const inDng=PW.dungeon&&PW.dungeon.active;
     const zn=inDng?`Dungeon [${PW.dungeon.DungeonManager.difficulty}]`:getZoneLabel(player.x,player.y);
     if(zn!==domCache.zone){$('zoneName').textContent=zn;domCache.zone=zn;}
-    const botCnt=PW.bots?PW.bots.bots.length:0;
     const dtEl=$('debugText');
     if(dtEl)dtEl.textContent=`PIXEL WORLD P08 · ${zn.toUpperCase()} · (${Math.round(player.x)},${Math.round(player.y)}) · ${fps} FPS`;
     if(botsOpen)renderBotsModal();
@@ -1295,7 +1292,7 @@ function getActiveQuestInfo(){
     {label:'Catch Rare/Legendary Fish',cur:Math.min(Math.max(rareFishCount(),game.stats.rareFishCaught||0),1),max:1}
   ]};
   if(q===5)return{title:'Return to Elder Moss',objs:[{label:'Report Shrine Awakening',cur:0,max:1}]};
-  return{title:'Master of Pixel World',objs:[{label:'Explore, Fish & Craft freely!',cur:1,max:1}]};
+  return{title:'Master of Pixel World',objs:[{label:'Explore Rift Gates, Fish & Craft!',cur:1,max:1}]};
 }
 
 function updateQuestHud(){
@@ -1357,7 +1354,7 @@ function elderTalk(){
     if(Math.max(rareFishCount(),game.stats.rareFishCaught||0)>=1){
       return openDialogue(n,[
         'A Rare creature of the deep! The World Tree resonates with your spirit.',
-        'You have completed every trial in Pixel World P07. Keep exploring, fishing, and adventuring alongside the other travelers!'
+        'You have completed every trial in Pixel World P08. Explore the Rift Gates and 50x50 dungeons!'
       ],()=>{setQuest(6);AU.sfx('quest');});
     }
     return openDialogue(n,['The Shrine seeks the blessing of a Rare or Legendary fish from the lakes. Keep casting!']);
@@ -1554,7 +1551,15 @@ function sanitize(d){
   };
 }
 
+function ensureGraphicsReady(){
+  resize();
+  if(AS&&!AS.ready&&AS.total===0)AS.start();
+  groundChunks.clear();
+  waterFr=null;
+}
+
 function applySave(c){
+  ensureGraphicsReady();
   buildWorld();cam.init=false;
   game.profile={...c.profile};
   game.stats={playSeconds:c.stats.playSeconds,gathered:{...c.stats.gathered},fishCaught:c.stats.fishCaught||0,rareFishCaught:c.stats.rareFishCaught||0};
@@ -1570,7 +1575,9 @@ function applySave(c){
   for(const r of resources)if(r.charges===0){r.respawn-=away;if(r.respawn<=0){r.charges=r.max;r.respawn=0;regrown++;}}
   let x=c.player.x,y=c.player.y;if(blockedAt(x,y)){x=SPAWN.x;y=SPAWN.y;}
   player.x=x;player.y=y;player.face=c.player.face;player.walk=0;player.action=null;player.dialogue=false;player.target=null;
-  $('dialogue').style.display='none';closeCraft0();game.changed=false;game.started=true;refreshBag();
+  $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;
+  $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;
+  game.changed=false;game.started=true;refreshBag();
   if(PW.bots)PW.bots.reset(game.profile.name);
   if(PW.dungeon)PW.dungeon.DungeonManager.restore(c.dungeon);
   drawMinimap(true);
@@ -1578,12 +1585,15 @@ function applySave(c){
 }
 
 function startNew(name,shirt){
+  ensureGraphicsReady();
   buildWorld();cam.init=false;game.profile={name:cleanName(name),shirt};game.stats=newStats();game.progress=newProgress();player.tonic=0;
   player.hp=100;player.maxHp=100;updateHpHud();
   for(const k of Object.keys(player.inventory))delete player.inventory[k];
   player.hotbar=['fishing_rod','berries',null,null,null,null,null,null];
   Object.assign(player,{x:SPAWN.x,y:SPAWN.y,face:'down',walk:0,action:null,dialogue:false,target:null});
-  $('dialogue').style.display='none';closeCraft0();game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();
+  $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;
+  $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;
+  game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();
   if(PW.bots)PW.bots.reset(game.profile.name);
   if(PW.dungeon)PW.dungeon.DungeonManager.resetOverworld(SEED+777);
   drawMinimap(true);autosave();
@@ -1629,7 +1639,12 @@ function showTitleMain(){
   $('btnContinue').hidden=!a;$('continueInfo').hidden=!a;
   if(a)$('continueInfo').textContent=`${a.profile.name} · played ${fmtDur(a.stats.playSeconds)} · saved ${ago(a.savedAt)}`;
 }
-function showTitle(){closeMenu();$('title').hidden=false;showTitleMain();}
+function showTitle(){
+  closeMenu();
+  if(PW.dungeon&&PW.dungeon.active)PW.dungeon.DungeonManager.exitDungeon(false);
+  $('title').hidden=false;
+  showTitleMain();
+}
 let pickShirt=0;
 function renderSwatches(){
   const box=$('swatches');box.innerHTML='';
@@ -1644,7 +1659,16 @@ function renderSwatches(){
 function beginCreate(){
   $('titleMain').hidden=true;$('titleCreate').hidden=false;pickShirt=0;renderSwatches();$('nameIn').value='';$('nameIn').focus();
 }
-function finishCreate(){startNew($('nameIn').value,pickShirt);$('title').hidden=true;toast(`Welcome to Pixel World P07, ${game.profile.name}`);}
+function finishCreate(){
+  try{
+    startNew($('nameIn').value,pickShirt);
+    $('title').hidden=true;
+    toast(`Welcome to Pixel World P08, ${game.profile.name}`);
+  }catch(err){
+    if(PW.dungeon&&PW.dungeon.ErrorGuard)PW.dungeon.ErrorGuard.record('finishCreate',err);
+    $('title').hidden=true;
+  }
+}
 
 $('btnContinue').addEventListener('click',()=>{const a=loadAutosave();if(!a){showTitleMain();return;}applySave(a);$('title').hidden=true;toast(`Welcome back, ${game.profile.name}`);});
 $('btnNew').addEventListener('click',beginCreate);
@@ -1673,7 +1697,6 @@ setInterval(autosave,15000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)autosave();});
 addEventListener('pagehide',autosave);
 
-// Expose world API before initializing Title/Bots
 PW.worldApi={
   MAP,SPAWN,BRIDGES,FISH_TABLE,SHIRTS,npc,anglerNpc,
   get resources(){return resources;},

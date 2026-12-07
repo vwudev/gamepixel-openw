@@ -1,12 +1,13 @@
 /* Pixel World P08 — Random Gate & Procedural 50x50 Dungeon Engine (js/dungeon.js)
-   Modular architecture:
-   1. GateManager      - Valid Overworld Gate spawning (EASY / NORMAL / HARD / BRUTAL), Pixel Art + Shader VFX & Radar
-   2. DungeonGenerator - Seeded 50x50 procedural maze (rooms, corridors, junctions, dead ends, BFS-verified)
-   3. MazeRenderer     - Isometric 2:1 (64x32) Pixel Art dungeon tiles, beveled masonry, wall torches & lantern shader
-   4. TrapSystem       - Pixel-art Spike Trap, Arrow Trap, Pressure Plate, Locked Door & Hidden Passage
-   5. DungeonLoot      - Difficulty & seed-scaled Pixel-art Treasure Chests and Rare Crystal/Ore Nodes
-   6. DungeonEnemy     - Procedural Pixel-art enemies scaled by difficulty (Bat, Slime, Goblin, Wolf, Elite)
-   7. DungeonManager   - Seamless Teleport, exact Open World return, Minimap & Save/Load serialization */
+   Modular architecture with ErrorGuard self-diagnostic protection:
+   1. ErrorGuard       - Prevents infinite loops, teleport race-locks & runtime frame freezes
+   2. GateManager      - Valid Overworld Gate spawning (EASY / NORMAL / HARD / BRUTAL), Pixel Art + Shader VFX & Radar
+   3. DungeonGenerator - Seeded 50x50 procedural maze (rooms, corridors, junctions, dead ends, BFS-verified)
+   4. MazeRenderer     - Dedicated Isometric 2:1 (64x32) Pixel Art dungeon renderer & lighting shader
+   5. TrapSystem       - Pixel-art Spike Trap, Arrow Trap, Pressure Plate, Locked Door & Hidden Passage
+   6. DungeonLoot      - Difficulty & seed-scaled Pixel-art Treasure Chests and Rare Crystal/Ore Nodes
+   7. DungeonEnemy     - Procedural Pixel-art enemies scaled by difficulty (Bat, Slime, Goblin, Wolf, Elite)
+   8. DungeonManager   - Seamless Teleport, exact Open World return, Minimap & Save/Load serialization */
 (function(){
 'use strict';
 const PW=window.PW=window.PW||{};
@@ -46,6 +47,33 @@ function px(ctx,x,y,w,h,color){
   ctx.fillStyle=color;
   ctx.fillRect(Math.round(x),Math.round(y),w,h);
 }
+
+// ============================================================================
+// 0. ERROR GUARD (Self-Diagnostic & Freeze Prevention)
+// ============================================================================
+const ErrorGuard={
+  logs:[],
+  transitioning:false,
+
+  record(context,err){
+    const msg=`[${context}] ${err&&err.message?err.message:String(err)}`;
+    console.error('[PixelWorld ErrorGuard]',msg,err);
+    this.logs.push({time:Date.now(),msg});
+    if(this.logs.length>20)this.logs.shift();
+    const api=PW.worldApi;
+    if(api&&api.toast)api.toast('Recovered from error: '+msg.slice(0,68),3200,true);
+  },
+
+  validateLayout(layout){
+    if(!layout||!layout.grid||layout.grid.length!==DUNGEON_SIZE*DUNGEON_SIZE)return false;
+    if(!layout.spawnPoint||!layout.exitPoint)return false;
+    const sx=Math.floor(layout.spawnPoint.x),sy=Math.floor(layout.spawnPoint.y);
+    const ex=Math.floor(layout.exitPoint.x),ey=Math.floor(layout.exitPoint.y);
+    if(sx<1||sy<1||sx>=DUNGEON_SIZE-1||sy>=DUNGEON_SIZE-1)return false;
+    if(ex<1||ey<1||ex>=DUNGEON_SIZE-1||ey>=DUNGEON_SIZE-1)return false;
+    return layout.grid[sy*DUNGEON_SIZE+sx]>0&&layout.grid[ey*DUNGEON_SIZE+ex]>0;
+  }
+};
 
 // ============================================================================
 // 1. GATE MANAGER (Open World Gate Spawning, Pixel Art + Shader & Radar)
@@ -99,7 +127,6 @@ const GateManager={
       }
     }
 
-    // Guarantee at least 4 gates even if anchors were crowded
     for(const diffKey of DIFF_ORDER){
       if(!this.gates.some(g=>g.difficulty===diffKey)){
         this.spawnRandomGate(diffKey,rng);
@@ -124,7 +151,6 @@ const GateManager={
     const api=PW.worldApi;
     if(!api)return false;
     if(x<6||y<6||x>api.MAP-7||y>api.MAP-7)return false;
-    // Check 3x3 footprint for water, bridges, or solid colliders
     for(let oy=-1;oy<=1;oy++){
       for(let ox=-1;ox<=1;ox++){
         if(api.inWater(x+ox+0.5,y+oy+0.5)||api.onBridge(x+ox+0.5,y+oy+0.5)||api.blockedAt(x+ox+0.5,y+oy+0.5))return false;
@@ -164,18 +190,17 @@ const GateManager={
     return null;
   },
 
-  findNearestGate(px,py,maxIsoDist=52){
+  findNearestGate(pxX,pyY,maxIsoDist=52){
     const api=PW.worldApi;
     if(!api)return null;
     let best=null,bestD=Infinity;
     for(const g of this.gates){
-      const d=api.distIso({x:px,y:py},g);
+      const d=api.distIso({x:pxX,y:pyY},g);
       if(d<=maxIsoDist&&d<bestD){best=g;bestD=d;}
     }
     return best;
   },
 
-  // Custom Canvas 2D Pixel Art Rune Archway + Shader Portal Vortex
   drawGate(ctx,g,elapsed){
     const api=PW.worldApi;
     if(!api)return;
@@ -186,7 +211,6 @@ const GateManager={
     const cx=Math.round(p.x),by=Math.round(p.y);
     ctx.save();
 
-    // 1. Ground Rune Magic Circle & Shader Glow
     const pulse=0.88+0.12*Math.sin(elapsed*4.2+g.id);
     ctx.save();
     ctx.globalCompositeOperation='lighter';
@@ -202,20 +226,17 @@ const GateManager={
     ctx.lineWidth=1.5;
     ctx.beginPath();ctx.ellipse(cx,by,24,12,0,0,Math.PI*2);ctx.stroke();
 
-    // 2. Pixel-Art Stone Pedestal & Twin Rune Pillars
     px(ctx,cx-22,by-4,44,6,'#1e293b');
     px(ctx,cx-20,by-6,40,3,'#334155');
 
-    // Left Pillar
     px(ctx,cx-19,by-46,8,40,'#0f172a');
     px(ctx,cx-18,by-45,6,38,'#334155');
-    px(ctx,cx-18,by-45,2,38,'#64748b'); // highlight
-    // Right Pillar
+    px(ctx,cx-18,by-45,2,38,'#64748b');
+
     px(ctx,cx+11,by-46,8,40,'#0f172a');
     px(ctx,cx+12,by-45,6,38,'#334155');
     px(ctx,cx+12,by-45,2,38,'#64748b');
 
-    // Engraved Glowing Runes on Pillars
     const runeOn=Math.sin(elapsed*5+g.id)>-0.2;
     if(runeOn){
       px(ctx,cx-16,by-36,2,4,cfg.color);
@@ -224,7 +245,6 @@ const GateManager={
       px(ctx,cx+14,by-24,2,4,cfg.color);
     }
 
-    // Carved Arch Lintel & Keystone
     px(ctx,cx-22,by-53,44,8,'#0f172a');
     px(ctx,cx-21,by-52,42,6,'#475569');
     px(ctx,cx-21,by-52,42,2,'#94a3b8');
@@ -232,7 +252,6 @@ const GateManager={
     px(ctx,cx-4,by-54,8,8,cfg.color);
     px(ctx,cx-2,by-52,4,4,cfg.core);
 
-    // 3. Swirling Dimensional Vortex Shader inside Archway
     const vGrad=ctx.createRadialGradient(cx,by-25,2,cx,by-25,20);
     vGrad.addColorStop(0,cfg.core);
     vGrad.addColorStop(0.45,cfg.color);
@@ -240,7 +259,6 @@ const GateManager={
     ctx.fillStyle=vGrad;
     ctx.beginPath();ctx.ellipse(cx,by-25,11,20,0,0,Math.PI*2);ctx.fill();
 
-    // Animated pixel spiral & rising embers
     ctx.strokeStyle=cfg.core;
     ctx.lineWidth=1.4;
     const rot=(elapsed*3.2+g.id)%(Math.PI*2);
@@ -256,7 +274,6 @@ const GateManager={
     }
     ctx.globalAlpha=1;
 
-    // 4. Crisp Overhead Difficulty Tag
     ctx.font='bold 9px ui-monospace,monospace';
     ctx.textAlign='center';
     ctx.lineWidth=3;
@@ -269,7 +286,6 @@ const GateManager={
     ctx.restore();
   },
 
-  // Subtle HUD edge indicator pointing toward nearest Gate when off-screen
   drawRadarIndicator(ctx,player){
     const api=PW.worldApi;
     if(!api||this.gates.length===0)return;
@@ -329,9 +345,9 @@ const DUNGEON_SIZE=50;
 const DungeonGenerator={
   generate(seed,difficultyKey){
     const cfg=DIFFICULTIES[difficultyKey]||DIFFICULTIES.EASY;
-    const rng=mulberry32(seed);
+    const rng=mulberry32(seed>>>0);
     const N=DUNGEON_SIZE;
-    const grid=new Uint8Array(N*N); // 0=wall, 1=room floor, 2=corridor, 3=secret floor, 4=end chamber
+    const grid=new Uint8Array(N*N);
     const setTile=(x,y,v)=>{if(x>=1&&y>=1&&x<N-1&&y<N-1)grid[y*N+x]=v;};
     const getTile=(x,y)=>(x>=0&&y>=0&&x<N&&y<N)?grid[y*N+x]:0;
 
@@ -343,21 +359,18 @@ const DungeonGenerator={
       return false;
     };
 
-    // Spawn Room (top-left sector)
     const spawnRoom={id:0,x:4,y:4,w:6,h:6,kind:'spawn',cx:7,cy:7};
     rooms.push(spawnRoom);
     for(let y=spawnRoom.y;y<spawnRoom.y+spawnRoom.h;y++){
       for(let x=spawnRoom.x;x<spawnRoom.x+spawnRoom.w;x++)setTile(x,y,1);
     }
 
-    // Sanctuary / Exit Chamber (bottom-right sector)
     const exitRoom={id:1,x:38,y:38,w:8,h:8,kind:'exit',cx:42,cy:42};
     rooms.push(exitRoom);
     for(let y=exitRoom.y;y<exitRoom.y+exitRoom.h;y++){
       for(let x=exitRoom.x;x<exitRoom.x+exitRoom.w;x++)setTile(x,y,4);
     }
 
-    // Procedural Maze Rooms
     const targetRooms=10+Math.floor(rng()*3);
     for(let attempt=0;attempt<280&&rooms.length<targetRooms;attempt++){
       const rw=4+Math.floor(rng()*4);
@@ -372,9 +385,12 @@ const DungeonGenerator={
       }
     }
 
-    // Carve 2-tile wide L-corridors
-    const carveCorridor=(x0,y0,x1,y1)=>{
-      let cx=x0,cy=y0;
+    // Bounded corridor carver (guarantees zero infinite loops even on fractional inputs)
+    const carveCorridor=(sx0,sy0,sx1,sy1)=>{
+      let cx=Math.max(2,Math.min(N-3,Math.round(sx0)));
+      let cy=Math.max(2,Math.min(N-3,Math.round(sy0)));
+      const x1=Math.max(2,Math.min(N-3,Math.round(sx1)));
+      const y1=Math.max(2,Math.min(N-3,Math.round(sy1)));
       const horizFirst=rng()<0.5;
       const step=(nx,ny)=>{
         for(let dy=0;dy<=1;dy++){
@@ -386,16 +402,17 @@ const DungeonGenerator={
           }
         }
       };
+      step(cx,cy);
+      let guard=0;
       if(horizFirst){
-        while(cx!==x1){cx+=cx<x1?1:-1;step(cx,cy);}
-        while(cy!==y1){cy+=cy<y1?1:-1;step(cx,cy);}
+        while(cx!==x1&&guard++<120){cx+=cx<x1?1:-1;step(cx,cy);}
+        while(cy!==y1&&guard++<240){cy+=cy<y1?1:-1;step(cx,cy);}
       }else{
-        while(cy!==y1){cy+=cy<y1?1:-1;step(cx,cy);}
-        while(cx!==x1){cx+=cx<x1?1:-1;step(cx,cy);}
+        while(cy!==y1&&guard++<120){cy+=cy<y1?1:-1;step(cx,cy);}
+        while(cx!==x1&&guard++<240){cx+=cx<x1?1:-1;step(cx,cy);}
       }
     };
 
-    // Minimum Spanning Tree ensures 100% room connectivity
     const connected=[rooms[0]];
     const remaining=rooms.slice(1);
     while(remaining.length>0){
@@ -407,12 +424,12 @@ const DungeonGenerator={
           if(d<bestD){bestD=d;bestA=a;bestB=b;bestIdx=i;}
         }
       }
+      if(!bestA||!bestB)break;
       carveCorridor(bestA.cx,bestA.cy,bestB.cx,bestB.cy);
       connected.push(bestB);
       remaining.splice(bestIdx,1);
     }
 
-    // Extra loop junctions & rewarding dead-end branches
     if(rooms.length>=5){
       carveCorridor(rooms[2].cx,rooms[2].cy,rooms[4].cx,rooms[4].cy);
     }
@@ -427,7 +444,6 @@ const DungeonGenerator={
       deadEnds.push({x:ex,y:ey});
     }
 
-    // Secret Chamber behind cracked Hidden Passage
     let hiddenPassage=null,secretRoom=null;
     for(let attempt=0;attempt<140&&!secretRoom;attempt++){
       const base=rooms[2+Math.floor(rng()*(rooms.length-2))];
@@ -441,7 +457,6 @@ const DungeonGenerator={
       }
     }
 
-    // Locked Door on an approach corridor to Exit Chamber
     let lockedDoor=null;
     for(let dy=-3;dy<=3&&!lockedDoor;dy++){
       const tx=exitRoom.x-1,ty=exitRoom.cy+dy;
@@ -453,20 +468,19 @@ const DungeonGenerator={
     const spawnPoint={x:spawnRoom.cx+0.5,y:spawnRoom.cy+0.5};
     const exitPoint={x:exitRoom.cx+0.5,y:exitRoom.cy+0.5};
 
-    // Place atmospheric wall torches inside rooms
     const torches=[];
     for(const r of rooms){
       torches.push({x:r.x+0.5,y:r.y+0.5});
       if(r.w>=6)torches.push({x:r.x+r.w-0.5,y:r.y+0.5});
     }
 
-    // BFS Reachability Audit
     const visited=new Uint8Array(N*N);
     const q=[[spawnRoom.cx,spawnRoom.cy]];
+    let head=0;
     visited[spawnRoom.cy*N+spawnRoom.cx]=1;
     const reachableFloor=[];
-    while(q.length>0){
-      const [cx,cy]=q.shift();
+    while(head<q.length){
+      const [cx,cy]=q[head++];
       reachableFloor.push({x:cx,y:cy,type:grid[cy*N+cx]});
       for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){
         const nx=cx+ox,ny=cy+oy;
@@ -674,7 +688,6 @@ const TrapSystem={
     const api=PW.worldApi;
     if(!api)return;
 
-    // Pixel-art Pressure Plates
     for(const m of this.mechanisms){
       if(m.kind!=='plate')continue;
       const p=api.screenPos(m.x+0.5,m.y+0.5);
@@ -690,7 +703,6 @@ const TrapSystem={
       ctx.restore();
     }
 
-    // Pixel-art Spike Grilles & Wall Arrow Turrets
     for(const tr of this.traps){
       const p=api.screenPos(tr.x,tr.y);
       if(p.x<-60||p.x>api.W+60||p.y<-60||p.y>api.H+60)continue;
@@ -738,7 +750,6 @@ const TrapSystem={
       }
     }
 
-    // Feathered Pixel Arrows
     for(const a of this.arrows){
       const p=api.screenPos(a.x,a.y);
       const cx=Math.round(p.x),cy=Math.round(p.y)-10;
@@ -869,7 +880,6 @@ const DungeonLoot={
     const api=PW.worldApi,SP=PW.sprites;
     if(!api)return;
 
-    // Custom Canvas 2D Pixel-Art Banded Treasure Chests
     for(const ch of this.chests){
       const p=api.screenPos(ch.x,ch.y);
       if(p.x<-80||p.x>api.W+80||p.y<-80||p.y>api.H+80)continue;
@@ -884,7 +894,6 @@ const DungeonLoot={
       px(ctx,cx-12,by-16,24,16,'#090d16');
       px(ctx,cx-11,by-15,22,14,wood);
       px(ctx,cx-11,by-15,22,6,woodLight);
-      // Gold/Mythril corner straps & clasp
       px(ctx,cx-11,by-15,3,14,trim);
       px(ctx,cx+8,by-15,3,14,trim);
       if(!ch.opened){
@@ -896,7 +905,6 @@ const DungeonLoot={
       }
     }
 
-    // Custom Pixel-Art Faceted Crystal & Ore Clusters
     for(const n of this.nodes){
       const p=api.screenPos(n.x,n.y);
       if(p.x<-80||p.x>api.W+80||p.y<-80||p.y>api.H+80)continue;
@@ -906,7 +914,6 @@ const DungeonLoot={
         SP.shadow(ctx,cx,by,d?10:20);
         if(!d&&n.kind==='crystal')SP.glow(ctx,cx,by-16,38,0.18+0.06*Math.sin(elapsed*3+n.id),'rgba(56,189,248,1)');
       }
-      // Stone base
       px(ctx,cx-11,by-8,22,8,'#1e293b');
       px(ctx,cx-9,by-11,18,7,'#475569');
       if(!d){
@@ -926,7 +933,7 @@ const DungeonLoot={
 };
 
 // ============================================================================
-// 5. DUNGEON ENEMY SYSTEM (Procedural Pixel-Art Enemies by Difficulty — Bosses in P09)
+// 5. DUNGEON ENEMY SYSTEM (Procedural Pixel-Art Enemies by Difficulty)
 // ============================================================================
 const ENEMY_POOLS={
   EASY:[
@@ -1057,12 +1064,10 @@ const DungeonEnemy={
       const hover=Math.sin(elapsed*6+e.id)*2-16;
       px(ctx,cx-5,by+hover-5,10,9,'#090d16');
       px(ctx,cx-4,by+hover-4,8,7,c1);
-      // Wings
       px(ctx,cx-14,by+hover-6+flap,10,5,c1);
       px(ctx,cx+4,by+hover-6+flap,10,5,c1);
       px(ctx,cx-12,by+hover-5+flap,7,2,c2);
       px(ctx,cx+5,by+hover-5+flap,7,2,c2);
-      // Eyes
       px(ctx,cx-3,by+hover-2,2,2,e.eye);
       px(ctx,cx+1,by+hover-2,2,2,e.eye);
     }else if(e.type==='slime'){
@@ -1078,23 +1083,19 @@ const DungeonEnemy={
       px(ctx,cx-11,by-15-bob,22,11,'#090d16');
       px(ctx,cx-10,by-14-bob,20,9,c1);
       px(ctx,cx-10,by-14-bob,18,3,c2);
-      // Legs
       px(ctx,cx-8,by-5,3,5,'#1e293b');
       px(ctx,cx+5,by-5,3,5,'#1e293b');
-      // Head & Ears
       px(ctx,cx+4,by-21-bob,9,9,c1);
       px(ctx,cx+5,by-24-bob,2,3,c2);
       px(ctx,cx+9,by-24-bob,2,3,c2);
       px(ctx,cx+9,by-18-bob,2,2,e.eye);
     }else{
-      // Goblin / Elite humanoid pixel-art sprite
       const bob=Math.floor(elapsed*8+e.id)%2;
       px(ctx,cx-7,by-26-bob,14,18,'#090d16');
       px(ctx,cx-6,by-25-bob,12,16,c1);
       px(ctx,cx-5,by-33-bob,10,9,c2);
       px(ctx,cx-3,by-30-bob,2,2,e.eye);
       px(ctx,cx+1,by-30-bob,2,2,e.eye);
-      // Legs & Weapon
       px(ctx,cx-5,by-9,4,9,'#1e293b');
       px(ctx,cx+1,by-9,4,9,'#1e293b');
       px(ctx,cx+7,by-24-bob,3,14,'#94a3b8');
@@ -1133,7 +1134,7 @@ const DungeonEnemy={
 };
 
 // ============================================================================
-// 6. MAZE RENDERER (Isometric 2:1 64x32 Pixel Art Masonry & Lighting Shader)
+// 6. MAZE RENDERER (Dedicated Isometric 2:1 64x32 Dungeon Renderer)
 // ============================================================================
 const MazeRenderer={
   drawWallBlock(ctx,gx,gy,cracked=false){
@@ -1141,7 +1142,6 @@ const MazeRenderer={
     const p=api.screenPos(gx+0.5,gy+0.5);
     const x=Math.round(p.x),y=Math.round(p.y),h=24;
 
-    // Top Stone Cap
     ctx.beginPath();
     ctx.moveTo(x,y-16-h);ctx.lineTo(x+32,y-h);ctx.lineTo(x,y+16-h);ctx.lineTo(x-32,y-h);
     ctx.closePath();
@@ -1149,31 +1149,24 @@ const MazeRenderer={
     ctx.fill();
     ctx.strokeStyle='#0f172a';ctx.lineWidth=1;ctx.stroke();
 
-    // Beveled inner highlight on top face
     ctx.strokeStyle=cracked?'#64748b':'#475569';
     ctx.beginPath();
     ctx.moveTo(x-26,y-h);ctx.lineTo(x,y-13-h);ctx.lineTo(x+26,y-h);
     ctx.stroke();
 
-    // Left Brick Face
     ctx.beginPath();
     ctx.moveTo(x-32,y-h);ctx.lineTo(x,y+16-h);ctx.lineTo(x,y+16);ctx.lineTo(x-32,y);
     ctx.closePath();
     ctx.fillStyle='#1c2333';ctx.fill();ctx.stroke();
 
-    // Right Brick Face
     ctx.beginPath();
     ctx.moveTo(x+32,y-h);ctx.lineTo(x,y+16-h);ctx.lineTo(x,y+16);ctx.lineTo(x+32,y);
     ctx.closePath();
     ctx.fillStyle='#131824';ctx.fill();ctx.stroke();
 
-    // Pixel mortar & moss detail
     const hVal=((gx*73+gy*37)&7);
-    if(hVal===0){
-      px(ctx,x-18,y-6,6,3,'#2f6b35');
-    }else if(hVal===1){
-      px(ctx,x+10,y-4,6,2,'#334155');
-    }
+    if(hVal===0)px(ctx,x-18,y-6,6,3,'#2f6b35');
+    else if(hVal===1)px(ctx,x+10,y-4,6,2,'#334155');
 
     if(cracked){
       ctx.strokeStyle='#cbd5e1';ctx.lineWidth=1.4;
@@ -1201,7 +1194,6 @@ const MazeRenderer={
     ctx.lineWidth=1;
     ctx.stroke();
 
-    // Subtle pixel stone speckles
     const h=((gx*19+gy*43)&15);
     if(h===0)px(ctx,x-4,y-2,3,2,'rgba(148,163,184,0.22)');
     else if(h===1)px(ctx,x+5,y+2,2,2,'rgba(15,23,42,0.45)');
@@ -1213,17 +1205,14 @@ const MazeRenderer={
     if(p.x<-80||p.x>api.W+80||p.y<-80||p.y>api.H+80)return;
     const cx=Math.round(p.x),by=Math.round(p.y);
 
-    // Sconce bracket & wooden torch
     px(ctx,cx-2,by-18,4,16,'#78350f');
     px(ctx,cx-3,by-20,6,3,'#475569');
 
-    // Flickering Pixel Flame
     const fl=Math.sin(elapsed*14+idx)*1.5;
     px(ctx,cx-3,by-25+fl,6,6,'#f97316');
     px(ctx,cx-2,by-27+fl,4,5,'#facc15');
     px(ctx,cx-1,by-26+fl,2,2,'#ffffff');
 
-    // Warm Torch Shader Glow
     ctx.save();
     ctx.globalCompositeOperation='lighter';
     const r=46+Math.sin(elapsed*10+idx)*4;
@@ -1356,63 +1345,96 @@ const DungeonManager={
   minimapCv:null,
 
   enterGate(gate){
+    if(ErrorGuard.transitioning)return false;
     const api=PW.worldApi;
-    if(!api||!gate)return;
-    const pl=api.getPlayer();
-    this.returnPos={x:pl.x,y:pl.y,gateId:gate.id};
-    this.difficulty=gate.difficulty;
-    this.seed=gate.seed;
-    this.layout=DungeonGenerator.generate(gate.seed,gate.difficulty);
+    if(!api||!gate)return false;
 
-    TrapSystem.init(this.layout);
-    DungeonLoot.init(this.layout);
-    DungeonEnemy.init(this.layout);
+    ErrorGuard.transitioning=true;
+    try{
+      const pl=api.getPlayer();
+      this.returnPos={x:pl.x,y:pl.y,gateId:gate.id};
+      this.difficulty=DIFFICULTIES[gate.difficulty]?gate.difficulty:'EASY';
+      this.seed=(gate.seed>>>0)||2026;
 
-    pl.x=this.layout.spawnPoint.x;
-    pl.y=this.layout.spawnPoint.y;
-    pl.action=null;
-    api.cam.init=false;
+      const generated=DungeonGenerator.generate(this.seed,this.difficulty);
+      if(!ErrorGuard.validateLayout(generated)){
+        throw new Error('Generated dungeon failed connectivity/bounds check');
+      }
+      this.layout=generated;
 
-    const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
-    if(comp){
-      comp.x=pl.x+0.8;
-      comp.y=pl.y+0.8;
-      comp.waypoints=[];
-      comp.state='FOLLOW';
+      TrapSystem.init(this.layout);
+      DungeonLoot.init(this.layout);
+      DungeonEnemy.init(this.layout);
+
+      pl.x=this.layout.spawnPoint.x;
+      pl.y=this.layout.spawnPoint.y;
+      pl.action=null;
+      pl.target=null;
+      api.cam.init=false;
+
+      const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
+      if(comp){
+        comp.x=pl.x+0.8;
+        comp.y=pl.y+0.8;
+        comp.waypoints=[];
+        comp.state='FOLLOW';
+      }
+
+      this.active=true;
+      this.buildDungeonMinimap();
+      if(api.AU)api.AU.sfx('shrine');
+      const cfg=DIFFICULTIES[this.difficulty];
+      if(api.toast)api.toast(`Entered [${cfg.label}] Rift Dungeon (50×50 · Seed ${this.seed})!`,3400);
+      if(api.autosave)api.autosave();
+      return true;
+    }catch(err){
+      ErrorGuard.record('DungeonManager.enterGate',err);
+      this.active=false;
+      this.layout=null;
+      return false;
+    }finally{
+      setTimeout(()=>{ErrorGuard.transitioning=false;},180);
     }
-
-    this.active=true;
-    this.buildDungeonMinimap();
-    if(api.AU)api.AU.sfx('shrine');
-    const cfg=DIFFICULTIES[this.difficulty];
-    if(api.toast)api.toast(`Entered [${cfg.label}] Rift Dungeon (50×50 · Seed ${this.seed})!`,3400);
-    if(api.autosave)api.autosave();
   },
 
   exitDungeon(rescued=false){
+    if(ErrorGuard.transitioning)return false;
     const api=PW.worldApi;
-    if(!api)return;
-    const pl=api.getPlayer();
-    const ret=this.returnPos||{x:api.SPAWN.x,y:api.SPAWN.y};
-    pl.x=ret.x;
-    pl.y=ret.y;
-    pl.action=null;
-    api.cam.init=false;
+    if(!api)return false;
 
-    const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
-    if(comp){
-      comp.x=pl.x+1.0;
-      comp.y=pl.y+1.0;
-      comp.waypoints=[];
-    }
+    ErrorGuard.transitioning=true;
+    try{
+      const pl=api.getPlayer();
+      const ret=this.returnPos||{x:api.SPAWN.x,y:api.SPAWN.y};
+      pl.x=Math.max(1.5,Math.min(api.MAP-2.5,Number(ret.x)||api.SPAWN.x));
+      pl.y=Math.max(1.5,Math.min(api.MAP-2.5,Number(ret.y)||api.SPAWN.y));
+      pl.action=null;
+      pl.target=null;
+      api.cam.init=false;
 
-    this.active=false;
-    this.layout=null;
-    if(api.AU)api.AU.sfx('quest');
-    if(api.toast){
-      api.toast(rescued?'Rescued from Dungeon! Returned to Open World.':'Returned through Portal to Open World.',3200);
+      const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
+      if(comp){
+        comp.x=pl.x+1.0;
+        comp.y=pl.y+1.0;
+        comp.waypoints=[];
+      }
+
+      this.active=false;
+      this.layout=null;
+      if(api.AU)api.AU.sfx('quest');
+      if(api.toast){
+        api.toast(rescued?'Rescued from Dungeon! Returned to Open World.':'Returned through Portal to Open World.',3200);
+      }
+      if(api.autosave)api.autosave();
+      return true;
+    }catch(err){
+      ErrorGuard.record('DungeonManager.exitDungeon',err);
+      this.active=false;
+      this.layout=null;
+      return false;
+    }finally{
+      setTimeout(()=>{ErrorGuard.transitioning=false;},180);
     }
-    if(api.autosave)api.autosave();
   },
 
   blockedAt(x,y){
@@ -1482,16 +1504,26 @@ const DungeonManager={
   },
 
   update(dt,player){
-    if(!this.active)return;
-    const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
-    TrapSystem.update(dt,player,comp);
-    DungeonEnemy.update(dt,player);
+    if(!this.active||!this.layout)return;
+    try{
+      const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
+      TrapSystem.update(dt,player,comp);
+      DungeonEnemy.update(dt,player);
+    }catch(err){
+      ErrorGuard.record('DungeonManager.update',err);
+      this.exitDungeon(true);
+    }
   },
 
   render(ctx,player,elapsed){
-    if(!this.active)return;
-    const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
-    MazeRenderer.render(ctx,this.layout,player,comp,elapsed);
+    if(!this.active||!this.layout)return;
+    try{
+      const comp=PW.bots&&PW.bots.getCompanion?PW.bots.getCompanion():null;
+      MazeRenderer.render(ctx,this.layout,player,comp,elapsed);
+    }catch(err){
+      ErrorGuard.record('DungeonManager.render',err);
+      this.exitDungeon(true);
+    }
   },
 
   buildDungeonMinimap(){
@@ -1553,6 +1585,8 @@ const DungeonManager={
   },
 
   restore(saved){
+    this.active=false;
+    this.layout=null;
     if(!saved||!Array.isArray(saved.gates)||saved.gates.length===0){
       this.resetOverworld();
       return;
@@ -1566,7 +1600,6 @@ const DungeonManager={
       cleared:!!g.cleared,
       reach:46
     }));
-    // Ensure a starter gate is always present near the village even in older saves
     if(!GateManager.gates.some(g=>Math.hypot(g.x-50,g.y-50)<15)){
       const spot=GateManager.findNearestValidSpot(45,46);
       if(spot){
@@ -1576,8 +1609,6 @@ const DungeonManager={
         });
       }
     }
-    this.active=false;
-    this.layout=null;
     if(saved.active&&saved.seed&&DIFFICULTIES[saved.difficulty]){
       this.returnPos=saved.returnPos||{x:50,y:51};
       this.enterGate({
@@ -1594,6 +1625,7 @@ const DungeonManager={
     this.active=false;
     this.layout=null;
     this.returnPos=null;
+    ErrorGuard.transitioning=false;
     GateManager.reset(seed);
   }
 };
@@ -1601,6 +1633,7 @@ const DungeonManager={
 PW.dungeon={
   DIFFICULTIES,
   DUNGEON_SIZE,
+  ErrorGuard,
   GateManager,
   DungeonGenerator,
   MazeRenderer,
