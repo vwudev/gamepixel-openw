@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101820">
-<title>Pixel World — P3 Web Edition</title>
+<title>Pixel World — P4 Web Edition</title>
 <style>
 :root{color-scheme:dark;--ink:#1a1c2c;--panel:#22283a;--line:#50566b;--cream:#f4f1de;--green:#5fa84a}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:var(--cream);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;touch-action:none}
@@ -44,29 +44,38 @@
 .swatches{display:flex;gap:8px;margin:4px 0 6px}
 .panel .swatches button.sw{width:44px;height:44px;margin:0;padding:0;border:3px solid #1a1c2c}
 .panel .swatches button.sw.sel{border-color:#f4f1de}
+#quest{position:absolute;left:8px;top:72px;max-width:min(380px,62vw);padding:5px 8px;background:#1a1c2cdd;border:1px solid #50566b;font-size:11px;line-height:1.45;white-space:pre-line;color:#f4f1de}
+@media(max-width:480px){#quest{top:88px;font-size:10px}}
+#craft{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,92vw);max-height:84vh;overflow:auto}
+.recipe{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #50566b}.recipe .note{margin:2px 0}.recipe button{width:auto;min-width:84px;margin:0}.recipe button:disabled{opacity:.45}
+.panel input[type=range]{width:100%;margin:2px 0 6px}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="hud">
-  <div id="debug">PIXEL WORLD P3 · STARTER FOREST<br>Loading…</div>
+  <div id="debug">PIXEL WORLD P4 · STARTER FOREST<br>Loading…</div><div id="quest" hidden></div>
   <div id="toast"></div><button id="menuBtn" type="button">☰ MENU</button>
   <div id="prompt"></div><div id="progressWrap"><div id="progress"></div></div>
   <div id="inventory" class="panel"><h3>Bag / Inventory</h3><div id="items">(empty)</div><p style="color:#9aa0a8">Press I / Tab to close</p></div>
   <div id="dialogue" class="panel"><div class="dlg"><img id="portrait" alt="" width="56" height="56" hidden><div><h3 id="speaker">Elder Moss</h3><p id="line"></p></div></div><div class="hint">E / Space / Act · Continue</div></div>
   <div id="controls"><div id="stick"><div id="knob"></div></div><button id="act" class="touchbtn">ACT</button><button id="bag" class="touchbtn">BAG</button></div>
+  <div id="craft" class="panel" hidden><h3>Campfire</h3><div id="recipes"></div><button id="craftClose" type="button" style="margin-top:8px">Close</button></div>
   <div id="menu" class="overlay" hidden><div class="panel">
     <h3>Menu</h3><div id="menuInfo" class="note"></div>
     <button id="btnSaveFile" class="primary" type="button">Save to file</button>
     <button id="btnLoadFile" type="button">Load from file…</button>
     <label class="chk"><input type="checkbox" id="autosaveChk"> Autosave in this browser</label>
+    <label class="chk"><input type="checkbox" id="musicChk"> Music</label>
+    <label class="chk"><input type="checkbox" id="sfxChk"> Sound effects</label>
+    <div class="note">Volume</div><input type="range" id="volRange" min="0" max="100" step="5" aria-label="Volume">
     <div id="menuStatus" class="note"></div>
     <button id="btnTitle" type="button">Save &amp; quit to title</button>
     <button id="btnClose" type="button">Resume</button>
     <p class="note">No server stores your progress. Download a save file to keep it safe or to move it to another device or browser.</p>
   </div></div>
   <div id="title" class="overlay"><div class="panel">
-    <h2>PIXEL WORLD</h2><div class="sub">Static web edition · P3 visual upgrade</div>
+    <h2>PIXEL WORLD</h2><div class="sub">Static web edition · P4</div>
     <div id="titleMain">
       <button id="btnContinue" class="primary" type="button" hidden>Continue</button>
       <div id="continueInfo" class="note" hidden></div>
@@ -89,6 +98,7 @@
 <script src="assets/atlas.js"></script>
 <script src="js/assets.js"></script>
 <script src="js/sprites.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
