@@ -125,10 +125,25 @@ function drawBush(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.
 function drawCrystal(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.x,p.y,d?12:26);
  if(!d)SP.glow(ctx,p.x,p.y-22,44,.13+.05*Math.sin(elapsed*3+o.x),'rgba(110,235,225,1)');
  if(!SP.still(ctx,'crystal_ore',p.x,p.y,d?{scale:.6,variant:'grey'}:{flip:(hash(o.x,o.y)&1)===1}))spriteCrystal(o.x,o.y,d);}
-function setPlayerAnim(){const id=player.dialogue?'player_greeting':player.action?'player_gathering':player.walk>0?(player.sprint?'player_run':'player_walk'):'player_idle';
- if(id!==player.animId){player.animId=id;player.animT0=elapsed;}return id;}
-function drawPlayer(){const p=screenPos(player.x,player.y),id=setPlayerAnim();SP.shadow(ctx,p.x,p.y,15);
- if(!SP.anim(ctx,id,elapsed-player.animT0,p.x,p.y,{flip:player.face==='left'})){const sh=SHIRTS[game.profile.shirt]||SHIRTS[0];character(player.x,player.y,player.face,player.walk>0,sh.main,sh.dark);}}
+// ---- P5 player animation. Which clip plays is decided here (pure function of player state, easy to test):
+//   dialogue -> greeting | action on tree/rock/crystal -> chop / mine one-shot wind-up | other action -> gathering
+//   walking up/down -> back/front walk sheets (sprint = same sheet played faster) | walking left/right -> P4 walk/run (flipX for left)
+//   idle -> P4 idle. A missing P5 sheet falls back to the P4 clip, so the game never breaks on a failed asset.
+const ONCE_FPS_MIN=10,ONCE_FPS_MAX=24,SPRINT_ANIM_RATE=1.5,ACTION_ANIM={tree:'player_chop',rock:'player_mine',crystal:'player_mine'};
+function playerAnim(){
+ const a=player.action,vert=player.face==='up'||player.face==='down',o={flip:player.face==='left'};let id;
+ if(player.dialogue)id='player_greeting';
+ else if(a){id=a.anim&&AS.anim(a.anim)?a.anim:'player_gathering';
+  if(id===a.anim){// one-shot: stretch the wind-up over the action time (clamped), then hold the last frame until the action ends
+   o.once=true;o.t=a.time;o.fps=Math.max(ONCE_FPS_MIN,Math.min(ONCE_FPS_MAX,AS.anim(id).e.n/Math.max(.05,a.total)));o.flip=a.flip;}}
+ else if(player.walk>0){const vid=player.face==='up'?'player_walk_up':'player_walk_down';
+  if(vert&&AS.anim(vid)){id=vid;o.vert=true;o.flip=false;}else id=player.sprint?'player_run':'player_walk';}
+ else id='player_idle';
+ o.id=id;return o;}
+function drawPlayer(){const p=screenPos(player.x,player.y),pa=playerAnim(),id=pa.id;SP.shadow(ctx,p.x,p.y,15);
+ if(id!==player.animId){player.animId=id;player.animT0=elapsed;}
+ const t=pa.once?pa.t:pa.vert?(player.wphase||0):elapsed-player.animT0;
+ if(!SP.anim(ctx,id,t,p.x,p.y,{flip:pa.flip,fps:pa.once?pa.fps:undefined})){const sh=SHIRTS[game.profile.shirt]||SHIRTS[0];character(player.x,player.y,player.face,player.walk>0,sh.main,sh.dark);}}
 function drawNpc(){const p=screenPos(npc.x,npc.y);SP.shadow(ctx,p.x,p.y,15);if(!SP.anim(ctx,'moss_idle',elapsed,p.x,p.y))character(npc.x,npc.y,'down',false,C.wood,C.woodDark);}
 function drawDeer(d){const p=screenPos(d.x,d.y);SP.shadow(ctx,p.x,p.y,16);const id=d.state==='walk'?'deer_walk':'deer_idle';SP.anim(ctx,id,elapsed,p.x,p.y,{phase:d.id*1.7,flip:d.flip});}
 function drawStruct(s){const p=screenPos(s.x,s.y);
@@ -178,7 +193,10 @@ function interact(){AU.unlock();if(paused())return;if(player.dialogue){advanceDi
  if(t.onUse){t.onUse(t);return;}
  if(t.lines){toast(t.lines[t.idx%t.lines.length],3500);t.idx++;fx.push({x:t.x,y:t.y-1.2,t:0});return;}
  if(t.charges<=0)return;
- player.action={target:t,time:0,total:t.action*toolMult(t.kind),label:VERB[t.kind]||'Working…',tick:-1};}
+ const anim=ACTION_ANIM[t.kind]&&AS.anim(ACTION_ANIM[t.kind])?ACTION_ANIM[t.kind]:null;let flip=player.face==='left';
+ if(anim){// P5: the chop/mine clips face right; turn toward the target on screen (keep the current side when it is straight above/below)
+  const dx=((t.x-t.y)-(player.x-player.y))*32;if(dx<-4)flip=true;else if(dx>4)flip=false;player.face=flip?'left':'right';}
+ player.action={target:t,time:0,total:t.action*toolMult(t.kind),label:VERB[t.kind]||'Working…',tick:-1,anim,flip};}
 function completeAction(a){const t=a.target;if(t.charges<=0)return;t.charges--;const item=ITEM_OF[t.kind],qty=game.progress.blessed&&Math.random()<.25?2:1;
  player.inventory[item]=(player.inventory[item]||0)+qty;toast('+'+qty+' '+item+(qty>1?' (blessed)':''));
  if(t.charges===0)t.respawn=RESPAWN[t.kind];game.stats.gathered[item]=(game.stats.gathered[item]||0)+qty;fx.push({x:t.x,y:t.y,t:0});AU.sfx('pickup');game.changed=true;refreshBag();autosave();}
@@ -190,7 +208,7 @@ else{$('prompt').style.display='none';$('progressWrap').style.display='none';}
  frames++;fpsTime+=rawDt;if(fpsTime>=.5){fps=Math.round(frames/fpsTime);frames=0;fpsTime=0;
   // Adaptive resolution: if the device cannot hold ~40 fps for 3 s at a high pixel ratio, drop the render scale one step.
   if(!document.hidden&&!paused()&&fps<38&&dpr>1){if(++perf.low>=6){dprCap=Math.max(1,dpr-.5);perf.low=0;perf.drops++;resize();}}else perf.low=0;
-  $('debug').innerHTML=`PIXEL WORLD P4 · STARTER FOREST<br>Tile 64×32 · ${W}×${H}@${dpr}x · ${fps} FPS · draw ${perf.draw.toFixed(1)} ms<br>${AS.status()} · ${saveStatus()}`;}
+  $('debug').innerHTML=`PIXEL WORLD P5 · STARTER FOREST<br>Tile 64×32 · ${W}×${H}@${dpr}x · ${fps} FPS · draw ${perf.draw.toFixed(1)} ms<br>${AS.status()} · ${saveStatus()}`;}
 }
 function simulate(dt){
  for(const r of resources){if(r.charges===0&&r.respawn>0){r.respawn-=dt;if(r.respawn<=0){r.charges=r.max;r.respawn=0;}}}
@@ -204,8 +222,13 @@ function simulate(dt){
   nx=Math.max(0.7,Math.min(22.3,nx));ny=Math.max(0.7,Math.min(22.3,ny));
   // Slide along solid objects instead of stopping dead.
   if(blockedAt(nx,ny)){if(!blockedAt(nx,player.y))ny=player.y;else if(!blockedAt(player.x,ny))nx=player.x;else{nx=player.x;ny=player.y;}}
-  player.x=nx;player.y=ny;player.walk+=dt;if((player.stepT=(player.stepT||0)-dt)<=0){AU.sfx('step');player.stepT=player.sprint?.2:.32;}if(v.y<-.05)player.face='up';else if(v.y>.05)player.face='down';else if(v.x<-.05)player.face='left';else if(v.x>.05)player.face='right';
- }else{player.walk=0;player.sprint=false;}
+  player.x=nx;player.y=ny;player.walk+=dt;if((player.stepT=(player.stepT||0)-dt)<=0){AU.sfx('step');player.stepT=player.sprint?.2:.32;}player.wphase=(player.wphase||0)+dt*(player.sprint?SPRINT_ANIM_RATE:1);
+  {// P5 facing: single axis -> that axis. Both axes (diagonal): keep the current facing while its axis is still >= 60% of the other,
+   // otherwise follow the dominant axis. This stops the front/back <-> side sprite from flickering on diagonals and analog sticks.
+   const ax=Math.abs(v.x),ay=Math.abs(v.y),fh=ax>.05?(v.x<0?'left':'right'):null,fv=ay>.05?(v.y<0?'up':'down'):null;
+   if(fv&&fh){if(player.face===fh&&ax>=ay*.6){}else if(player.face===fv&&ay>=ax*.6){}else player.face=ay>=ax?fv:fh;}
+   else if(fv)player.face=fv;else if(fh)player.face=fh;}
+ }else{player.walk=0;player.wphase=0;player.sprint=false;}
  }
  player.target=nearest();
  const a=player.action;$('prompt').style.display=(a||player.target)&&!player.dialogue?'block':'none';$('prompt').textContent=a?a.label:((isCoarse?'':'[E] ')+promptText());
@@ -434,7 +457,7 @@ setInterval(autosave,15000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)autosave();});
 addEventListener('pagehide',autosave);
 readSettings();showTitleMain();
-if(new URLSearchParams(location.search).has('test'))window.__pixelWorld={game,player,checksum,pack,snapshot,parseSave,autosave,SEED,get resources(){return resources;},teleport(x,y){player.x=x;player.y=y;},blockedAt,PW,cam,get structs(){return structs;},get deer(){return deer;},get fx(){return fx;},RIVER,BRIDGE,inWater,craft,RECIPES,questText,setQuest,elderTalk,shrineUse,refreshBag,perf,AU,get ground(){return ground;},get dpr(){return dpr;},get dprCap(){return dprCap;},get craftOpen(){return craftOpen;},get waterTiles(){return waterTiles;}};
+if(new URLSearchParams(location.search).has('test'))window.__pixelWorld={playerAnim,ACTION_ANIM,nearest,game,player,checksum,pack,snapshot,parseSave,autosave,SEED,get resources(){return resources;},teleport(x,y){player.x=x;player.y=y;},blockedAt,PW,cam,get structs(){return structs;},get deer(){return deer;},get fx(){return fx;},RIVER,BRIDGE,inWater,craft,RECIPES,questText,setQuest,elderTalk,shrineUse,refreshBag,perf,AU,get ground(){return ground;},get dpr(){return dpr;},get dprCap(){return dprCap;},get craftOpen(){return craftOpen;},get waterTiles(){return waterTiles;}};
 
 function loop(t){rawDt=Math.min((t-last)/1000||0,1);const dt=Math.min(rawDt,0.05);last=t;update(dt);requestAnimationFrame(loop);}
 AS.start();

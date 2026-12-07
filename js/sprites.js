@@ -18,9 +18,12 @@ S.still=function(ctx,id,x,y,o){
   ctx.drawImage(s.im,-e.ax*k,-e.ay*k,w,h);ctx.restore();return true;
 };
 // Draw frame of an animation. t = seconds; o.phase offsets the loop.
-S.frame=function(id,t){const a=A.anim(id);if(!a)return null;const e=a.e,i=Math.floor(t*e.fps)%e.n;return {a,i:i<0?i+e.n:i};};
+// P5: mode 'once' clamps to the last frame (no wrap-around); o.fps (optional) overrides the atlas fps for this call.
+S.frame=function(id,t,fps){const a=A.anim(id);if(!a)return null;const e=a.e,r=fps||e.fps,k=Math.floor(t*r);
+  if(e.mode==='once')return {a,i:Math.max(0,Math.min(e.n-1,k)),done:k>=e.n-1};
+  const i=k%e.n;return {a,i:i<0?i+e.n:i};};
 S.anim=function(ctx,id,t,x,y,o){
-  const f=S.frame(id,t+((o&&o.phase)||0));if(!f)return false;o=o||{};
+  const f=S.frame(id,t+((o&&o.phase)||0),o&&o.fps);if(!f)return false;o=o||{};
   const e=f.a.e,k=(o.scale||1)/e.scale,col=f.i%e.cols,row=(f.i/e.cols)|0;
   let alpha=o.alpha==null?1:o.alpha;
   if(e.fade){const d=Math.min(f.i,e.n-1-f.i);if(d<e.fade)alpha*=(d+1)/(e.fade+1);}
