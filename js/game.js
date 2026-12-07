@@ -847,6 +847,7 @@ function draw(){
   flies.forEach((f,i)=>{if(onScreen(f.x,f.y)){const p=screenPos(f.x,f.y);SP.anim(ctx,'fireflies',elapsed,p.x,p.y-26,{phase:i*.37,alpha:.9});}});
   for(const f of fx){const p=screenPos(f.x,f.y),k=f.t/.6;SP.still(ctx,'vfx_spark',p.x,p.y-22,{scale:(f.big?.9:.45)+.8*k,alpha:1-k});}
   vignette();
+  if(PW.dungeon&&PW.dungeon.GateManager)PW.dungeon.GateManager.drawRadarIndicator(ctx,player);
 
   if(game.started){
     const pp=screenPos(player.x,player.y);
@@ -1687,6 +1688,7 @@ PW.worldApi={
   damagePlayer,healPlayer,getAttackPower,addItem,toast,autosave
 };
 
+if(PW.dungeon&&PW.dungeon.DungeonManager)PW.dungeon.DungeonManager.resetOverworld(SEED+777);
 readSettings();showTitleMain();renderHotbar();
 
 if(new URLSearchParams(location.search).has('test')){

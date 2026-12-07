@@ -1,32 +1,32 @@
 /* Pixel World P08 — Random Gate & Procedural 50x50 Dungeon Engine (js/dungeon.js)
-   Modules:
-   1. GateManager      - Random valid Overworld gate spawning (EASY / NORMAL / HARD / BRUTAL) & return handling
+   Modular architecture:
+   1. GateManager      - Valid Overworld Gate spawning (EASY / NORMAL / HARD / BRUTAL), Pixel Art + Shader VFX & Radar
    2. DungeonGenerator - Seeded 50x50 procedural maze (rooms, corridors, junctions, dead ends, BFS-verified)
-   3. MazeRenderer     - Isometric 2:1 (64x32) viewport-culled dungeon renderer & dynamic lantern lighting
-   4. TrapSystem       - Spike Trap, Arrow Trap, Pressure Plate, Locked Door, Hidden Passage
-   5. DungeonLoot      - Difficulty & seed-scaled Chests (chest.png) and Rare Resource Nodes
-   6. DungeonEnemy     - Lv.1-999 enemies & bosses (Bat, Slime, Goblin, Cave Wolf, Elite/Nightmare Bosses)
-   7. DungeonManager   - Teleport lifecycle, combat bridge, minimap rendering & save serialization */
+   3. MazeRenderer     - Isometric 2:1 (64x32) Pixel Art dungeon tiles, beveled masonry, wall torches & lantern shader
+   4. TrapSystem       - Pixel-art Spike Trap, Arrow Trap, Pressure Plate, Locked Door & Hidden Passage
+   5. DungeonLoot      - Difficulty & seed-scaled Pixel-art Treasure Chests and Rare Crystal/Ore Nodes
+   6. DungeonEnemy     - Procedural Pixel-art enemies scaled by difficulty (Bat, Slime, Goblin, Wolf, Elite)
+   7. DungeonManager   - Seamless Teleport, exact Open World return, Minimap & Save/Load serialization */
 (function(){
 'use strict';
 const PW=window.PW=window.PW||{};
 
 const DIFFICULTIES={
   EASY:{
-    id:'EASY',label:'Easy',color:'#4ade80',border:'#166534',glow:'rgba(74,222,128,0.45)',
-    lvMin:1,lvMax:45,enemyMult:1.0,enemyCount:10,chestCount:4,nodeCount:4,lootMult:1
+    id:'EASY',label:'Easy',color:'#4ade80',core:'#bbf7d0',border:'#166534',glow:'rgba(74,222,128,0.48)',
+    lvMin:1,lvMax:35,enemyMult:1.0,enemyCount:10,chestCount:5,nodeCount:5,lootMult:1
   },
   NORMAL:{
-    id:'NORMAL',label:'Normal',color:'#38bdf8',border:'#075985',glow:'rgba(56,189,248,0.45)',
-    lvMin:50,lvMax:220,enemyMult:2.1,enemyCount:14,chestCount:5,nodeCount:6,lootMult:2
+    id:'NORMAL',label:'Normal',color:'#38bdf8',core:'#e0f2fe',border:'#075985',glow:'rgba(56,189,248,0.48)',
+    lvMin:40,lvMax:150,enemyMult:1.9,enemyCount:14,chestCount:6,nodeCount:6,lootMult:2
   },
   HARD:{
-    id:'HARD',label:'Hard',color:'#f59e0b',border:'#92400e',glow:'rgba(245,158,11,0.50)',
-    lvMin:250,lvMax:620,enemyMult:4.0,enemyCount:18,chestCount:6,nodeCount:8,lootMult:3
+    id:'HARD',label:'Hard',color:'#f59e0b',core:'#fef3c7',border:'#92400e',glow:'rgba(245,158,11,0.52)',
+    lvMin:160,lvMax:450,enemyMult:3.2,enemyCount:18,chestCount:7,nodeCount:8,lootMult:3
   },
   BRUTAL:{
-    id:'BRUTAL',label:'Brutal',color:'#ef4444',border:'#991b1b',glow:'rgba(239,68,68,0.55)',
-    lvMin:650,lvMax:999,enemyMult:7.2,enemyCount:22,chestCount:8,nodeCount:10,lootMult:4
+    id:'BRUTAL',label:'Brutal',color:'#ef4444',core:'#fee2e2',border:'#991b1b',glow:'rgba(239,68,68,0.58)',
+    lvMin:500,lvMax:999,enemyMult:5.4,enemyCount:22,chestCount:9,nodeCount:10,lootMult:4
   }
 };
 const DIFF_ORDER=['EASY','NORMAL','HARD','BRUTAL'];
@@ -42,8 +42,13 @@ function mulberry32(seed){
   };
 }
 
+function px(ctx,x,y,w,h,color){
+  ctx.fillStyle=color;
+  ctx.fillRect(Math.round(x),Math.round(y),w,h);
+}
+
 // ============================================================================
-// 1. GATE MANAGER (Open World Gate Spawning, Rendering & Interaction)
+// 1. GATE MANAGER (Open World Gate Spawning, Pixel Art + Shader & Radar)
 // ============================================================================
 const GateManager={
   gates:[],
@@ -53,26 +58,84 @@ const GateManager={
     this.gates=[];
     this.nextId=1;
     const rng=mulberry32(seed);
+
+    // 1) Guaranteed discoverable EASY Gate just NW of Central Village Plaza
+    const starterSpot=this.findNearestValidSpot(45,46)||this.findNearestValidSpot(55,46);
+    if(starterSpot){
+      this.gates.push({
+        id:this.nextId++,
+        x:starterSpot.x+0.5,
+        y:starterSpot.y+0.5,
+        difficulty:'EASY',
+        seed:((seed^0x51A7E1)>>>0),
+        cleared:false,
+        reach:46
+      });
+    }
+
+    // 2) Spawn remaining difficulties across distinct quadrants of the 100x100 world
+    const anchors=[
+      {diff:'NORMAL',ax:34,ay:45},
+      {diff:'NORMAL',ax:66,ay:45},
+      {diff:'HARD',ax:38,ay:74},
+      {diff:'HARD',ax:62,ay:26},
+      {diff:'BRUTAL',ax:50,ay:82}
+    ];
+    for(const a of anchors){
+      const jitterX=a.ax+Math.floor((rng()-0.5)*10);
+      const jitterY=a.ay+Math.floor((rng()-0.5)*10);
+      const spot=this.findNearestValidSpot(jitterX,jitterY);
+      if(spot){
+        const gateSeed=((Math.floor(rng()*0x7fffffff))^(spot.x*73856093)^(spot.y*19349663))>>>0;
+        this.gates.push({
+          id:this.nextId++,
+          x:spot.x+0.5,
+          y:spot.y+0.5,
+          difficulty:a.diff,
+          seed:gateSeed,
+          cleared:false,
+          reach:46
+        });
+      }
+    }
+
+    // Guarantee at least 4 gates even if anchors were crowded
     for(const diffKey of DIFF_ORDER){
-      this.spawnRandomGate(diffKey,rng);
+      if(!this.gates.some(g=>g.difficulty===diffKey)){
+        this.spawnRandomGate(diffKey,rng);
+      }
     }
-    for(let i=0;i<2;i++){
-      const dk=DIFF_ORDER[Math.floor(rng()*DIFF_ORDER.length)];
-      this.spawnRandomGate(dk,rng);
+  },
+
+  findNearestValidSpot(tx,ty){
+    for(let r=0;r<=14;r++){
+      for(let dy=-r;dy<=r;dy++){
+        for(let dx=-r;dx<=r;dx++){
+          if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+          const x=tx+dx,y=ty+dy;
+          if(this.isValidOverworldSpot(x,y))return{x,y};
+        }
+      }
     }
+    return null;
   },
 
   isValidOverworldSpot(x,y){
     const api=PW.worldApi;
     if(!api)return false;
-    if(x<8||y<8||x>api.MAP-9||y>api.MAP-9)return false;
-    if(api.inWater(x,y)||api.onBridge(x,y)||api.blockedAt(x,y))return false;
-    if(Math.hypot(x-api.SPAWN.x,y-api.SPAWN.y)<9)return false;
-    if(Math.hypot(x-50,y-15)<9)return false;
-    if(Math.hypot(x-api.npc.x,y-api.npc.y)<7)return false;
-    if(Math.hypot(x-api.anglerNpc.x,y-api.anglerNpc.y)<7)return false;
+    if(x<6||y<6||x>api.MAP-7||y>api.MAP-7)return false;
+    // Check 3x3 footprint for water, bridges, or solid colliders
+    for(let oy=-1;oy<=1;oy++){
+      for(let ox=-1;ox<=1;ox++){
+        if(api.inWater(x+ox+0.5,y+oy+0.5)||api.onBridge(x+ox+0.5,y+oy+0.5)||api.blockedAt(x+ox+0.5,y+oy+0.5))return false;
+      }
+    }
+    if(Math.hypot(x-api.SPAWN.x,y-api.SPAWN.y)<3.8)return false;
+    if(Math.hypot(x-50,y-14)<7.5)return false;
+    if(Math.hypot(x-api.npc.x,y-api.npc.y)<4.5)return false;
+    if(Math.hypot(x-api.anglerNpc.x,y-api.anglerNpc.y)<4.5)return false;
     for(const g of this.gates){
-      if(Math.hypot(g.x-x,g.y-y)<14)return false;
+      if(Math.hypot(g.x-(x+0.5),g.y-(y+0.5))<10)return false;
     }
     return true;
   },
@@ -81,9 +144,9 @@ const GateManager={
     const api=PW.worldApi;
     if(!api)return null;
     const cfg=DIFFICULTIES[diffKey]||DIFFICULTIES.EASY;
-    for(let attempt=0;attempt<350;attempt++){
-      const x=10+Math.floor(rng()*(api.MAP-20));
-      const y=10+Math.floor(rng()*(api.MAP-20));
+    for(let attempt=0;attempt<400;attempt++){
+      const x=8+Math.floor(rng()*(api.MAP-16));
+      const y=8+Math.floor(rng()*(api.MAP-16));
       if(!this.isValidOverworldSpot(x,y))continue;
       const gateSeed=((Math.floor(rng()*0x7fffffff))^(x*73856093)^(y*19349663))>>>0;
       const gate={
@@ -93,7 +156,7 @@ const GateManager={
         difficulty:cfg.id,
         seed:gateSeed,
         cleared:false,
-        reach:44
+        reach:46
       };
       this.gates.push(gate);
       return gate;
@@ -101,7 +164,7 @@ const GateManager={
     return null;
   },
 
-  findNearestGate(px,py,maxIsoDist=46){
+  findNearestGate(px,py,maxIsoDist=52){
     const api=PW.worldApi;
     if(!api)return null;
     let best=null,bestD=Infinity;
@@ -112,75 +175,148 @@ const GateManager={
     return best;
   },
 
+  // Custom Canvas 2D Pixel Art Rune Archway + Shader Portal Vortex
   drawGate(ctx,g,elapsed){
     const api=PW.worldApi;
     if(!api)return;
     const cfg=DIFFICULTIES[g.difficulty]||DIFFICULTIES.EASY;
     const p=api.screenPos(g.x,g.y);
-    if(p.x<-120||p.x>api.W+120||p.y<-120||p.y>api.H+120)return;
+    if(p.x<-140||p.x>api.W+140||p.y<-140||p.y>api.H+140)return;
 
     const cx=Math.round(p.x),by=Math.round(p.y);
     ctx.save();
 
-    const pulse=0.85+0.15*Math.sin(elapsed*4+g.id);
-    const grad=ctx.createRadialGradient(cx,by-20,2,cx,by-20,38*pulse);
-    grad.addColorStop(0,cfg.glow);
-    grad.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=grad;
-    ctx.beginPath();ctx.ellipse(cx,by,34*pulse,17*pulse,0,0,Math.PI*2);ctx.fill();
+    // 1. Ground Rune Magic Circle & Shader Glow
+    const pulse=0.88+0.12*Math.sin(elapsed*4.2+g.id);
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    const gRad=ctx.createRadialGradient(cx,by,2,cx,by,44*pulse);
+    gRad.addColorStop(0,cfg.glow);
+    gRad.addColorStop(0.6,'rgba(30,41,59,0.12)');
+    gRad.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=gRad;
+    ctx.beginPath();ctx.ellipse(cx,by,42*pulse,21*pulse,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
 
-    ctx.fillStyle='#273043';
-    ctx.strokeStyle='#0f172a';
+    ctx.strokeStyle=cfg.color;
     ctx.lineWidth=1.5;
-    ctx.fillRect(cx-17,by-44,6,42);ctx.strokeRect(cx-17,by-44,6,42);
-    ctx.fillRect(cx+11,by-44,6,42);ctx.strokeRect(cx+11,by-44,6,42);
-    ctx.fillStyle='#334155';
-    ctx.fillRect(cx-20,by-49,40,7);ctx.strokeRect(cx-20,by-49,40,7);
+    ctx.beginPath();ctx.ellipse(cx,by,24,12,0,0,Math.PI*2);ctx.stroke();
 
-    ctx.fillStyle=cfg.color;
-    ctx.fillRect(cx-3,by-48,6,5);
+    // 2. Pixel-Art Stone Pedestal & Twin Rune Pillars
+    px(ctx,cx-22,by-4,44,6,'#1e293b');
+    px(ctx,cx-20,by-6,40,3,'#334155');
 
-    const pGrad=ctx.createLinearGradient(cx,by-42,cx,by-2);
-    pGrad.addColorStop(0,'#0f172a');
-    pGrad.addColorStop(0.5,cfg.color);
-    pGrad.addColorStop(1,'#f8fafc');
-    ctx.globalAlpha=0.85;
-    ctx.fillStyle=pGrad;
-    ctx.beginPath();ctx.ellipse(cx,by-22,10,19,0,0,Math.PI*2);ctx.fill();
+    // Left Pillar
+    px(ctx,cx-19,by-46,8,40,'#0f172a');
+    px(ctx,cx-18,by-45,6,38,'#334155');
+    px(ctx,cx-18,by-45,2,38,'#64748b'); // highlight
+    // Right Pillar
+    px(ctx,cx+11,by-46,8,40,'#0f172a');
+    px(ctx,cx+12,by-45,6,38,'#334155');
+    px(ctx,cx+12,by-45,2,38,'#64748b');
 
-    ctx.strokeStyle='#ffffff';
-    ctx.lineWidth=1.2;
-    const rot=(elapsed*2.5+g.id)%(Math.PI*2);
-    ctx.beginPath();
-    ctx.arc(cx,by-22,6,rot,rot+Math.PI*1.1);
-    ctx.stroke();
-
-    for(let k=0;k<3;k++){
-      const ang=elapsed*2.2+k*2.1+g.id;
-      const px=cx+Math.cos(ang)*14;
-      const py=by-24+Math.sin(ang*1.5)*14;
-      ctx.fillStyle=cfg.color;
-      ctx.fillRect(Math.round(px),Math.round(py),2,2);
+    // Engraved Glowing Runes on Pillars
+    const runeOn=Math.sin(elapsed*5+g.id)>-0.2;
+    if(runeOn){
+      px(ctx,cx-16,by-36,2,4,cfg.color);
+      px(ctx,cx-16,by-24,2,4,cfg.color);
+      px(ctx,cx+14,by-36,2,4,cfg.color);
+      px(ctx,cx+14,by-24,2,4,cfg.color);
     }
 
+    // Carved Arch Lintel & Keystone
+    px(ctx,cx-22,by-53,44,8,'#0f172a');
+    px(ctx,cx-21,by-52,42,6,'#475569');
+    px(ctx,cx-21,by-52,42,2,'#94a3b8');
+    px(ctx,cx-5,by-55,10,10,'#0f172a');
+    px(ctx,cx-4,by-54,8,8,cfg.color);
+    px(ctx,cx-2,by-52,4,4,cfg.core);
+
+    // 3. Swirling Dimensional Vortex Shader inside Archway
+    const vGrad=ctx.createRadialGradient(cx,by-25,2,cx,by-25,20);
+    vGrad.addColorStop(0,cfg.core);
+    vGrad.addColorStop(0.45,cfg.color);
+    vGrad.addColorStop(1,'#090d16');
+    ctx.fillStyle=vGrad;
+    ctx.beginPath();ctx.ellipse(cx,by-25,11,20,0,0,Math.PI*2);ctx.fill();
+
+    // Animated pixel spiral & rising embers
+    ctx.strokeStyle=cfg.core;
+    ctx.lineWidth=1.4;
+    const rot=(elapsed*3.2+g.id)%(Math.PI*2);
+    ctx.beginPath();ctx.arc(cx,by-25,6,rot,rot+Math.PI*1.25);ctx.stroke();
+    ctx.beginPath();ctx.arc(cx,by-25,3,-rot*1.5,-rot*1.5+Math.PI);ctx.stroke();
+
+    for(let k=0;k<5;k++){
+      const life=((elapsed*0.9+k*0.2+g.id*0.13)%1);
+      const pxX=cx+Math.sin(life*6.28+k)*12;
+      const pxY=by-6-life*44;
+      ctx.globalAlpha=1-life;
+      px(ctx,pxX,pxY,2,2,k%2===0?cfg.core:cfg.color);
+    }
     ctx.globalAlpha=1;
+
+    // 4. Crisp Overhead Difficulty Tag
     ctx.font='bold 9px ui-monospace,monospace';
     ctx.textAlign='center';
     ctx.lineWidth=3;
-    ctx.strokeStyle='#0b0e17';
-    const tag=`[${cfg.id}] Gate Lv.${cfg.lvMin}-${cfg.lvMax}`;
-    ctx.strokeText(tag,cx,by-55);
+    ctx.strokeStyle='#090d16';
+    const tag=`[${cfg.id}] RIFT GATE · Lv.${cfg.lvMin}-${cfg.lvMax}`;
+    ctx.strokeText(tag,cx,by-60);
     ctx.fillStyle=cfg.color;
-    ctx.fillText(tag,cx,by-55);
+    ctx.fillText(tag,cx,by-60);
     ctx.textAlign='left';
+    ctx.restore();
+  },
+
+  // Subtle HUD edge indicator pointing toward nearest Gate when off-screen
+  drawRadarIndicator(ctx,player){
+    const api=PW.worldApi;
+    if(!api||this.gates.length===0)return;
+    let nearest=null,bestD=Infinity;
+    for(const g of this.gates){
+      const d=Math.hypot(g.x-player.x,g.y-player.y);
+      if(d<bestD){bestD=d;nearest=g;}
+    }
+    if(!nearest)return;
+    const sp=api.screenPos(nearest.x,nearest.y);
+    if(sp.x>=40&&sp.x<=api.W-40&&sp.y>=50&&sp.y<=api.H-60)return;
+
+    const cfg=DIFFICULTIES[nearest.difficulty]||DIFFICULTIES.EASY;
+    const cx=api.W*0.5,cy=api.H*0.5;
+    const ang=Math.atan2(sp.y-cy,sp.x-cx);
+    const rx=Math.min(api.W*0.42,Math.max(110,api.W*0.5-46));
+    const ry=Math.min(api.H*0.36,Math.max(95,api.H*0.5-68));
+    const ix=cx+Math.cos(ang)*rx;
+    const iy=cy+Math.sin(ang)*ry;
+
+    ctx.save();
+    ctx.translate(ix,iy);
+    ctx.fillStyle='rgba(18,22,33,0.88)';
+    ctx.strokeStyle=cfg.color;
+    ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.stroke();
+
+    ctx.rotate(ang);
+    ctx.fillStyle=cfg.color;
+    ctx.beginPath();ctx.moveTo(7,0);ctx.lineTo(-4,-4);ctx.lineTo(-2,0);ctx.lineTo(-4,4);ctx.closePath();ctx.fill();
+    ctx.rotate(-ang);
+
+    ctx.font='bold 8px ui-monospace,monospace';
+    ctx.textAlign='center';
+    ctx.fillStyle='#f8fafc';
+    ctx.fillText(`${Math.round(bestD)}m`,0,22);
     ctx.restore();
   },
 
   drawMinimap(mc){
     for(const g of this.gates){
       const cfg=DIFFICULTIES[g.difficulty]||DIFFICULTIES.EASY;
+      const gx=Math.round(g.x),gy=Math.round(g.y);
+      mc.fillStyle='#090d16';
+      mc.fillRect(gx-2,gy-2,5,5);
       mc.fillStyle=cfg.color;
-      mc.fillRect(Math.round(g.x)-1,Math.round(g.y)-1,3,3);
+      mc.fillRect(gx-1,gy-1,3,3);
     }
   }
 };
@@ -195,7 +331,7 @@ const DungeonGenerator={
     const cfg=DIFFICULTIES[difficultyKey]||DIFFICULTIES.EASY;
     const rng=mulberry32(seed);
     const N=DUNGEON_SIZE;
-    const grid=new Uint8Array(N*N);
+    const grid=new Uint8Array(N*N); // 0=wall, 1=room floor, 2=corridor, 3=secret floor, 4=end chamber
     const setTile=(x,y,v)=>{if(x>=1&&y>=1&&x<N-1&&y<N-1)grid[y*N+x]=v;};
     const getTile=(x,y)=>(x>=0&&y>=0&&x<N&&y<N)?grid[y*N+x]:0;
 
@@ -207,20 +343,23 @@ const DungeonGenerator={
       return false;
     };
 
+    // Spawn Room (top-left sector)
     const spawnRoom={id:0,x:4,y:4,w:6,h:6,kind:'spawn',cx:7,cy:7};
     rooms.push(spawnRoom);
     for(let y=spawnRoom.y;y<spawnRoom.y+spawnRoom.h;y++){
       for(let x=spawnRoom.x;x<spawnRoom.x+spawnRoom.w;x++)setTile(x,y,1);
     }
 
-    const bossRoom={id:1,x:38,y:38,w:8,h:8,kind:'boss',cx:42,cy:42};
-    rooms.push(bossRoom);
-    for(let y=bossRoom.y;y<bossRoom.y+bossRoom.h;y++){
-      for(let x=bossRoom.x;x<bossRoom.x+bossRoom.w;x++)setTile(x,y,4);
+    // Sanctuary / Exit Chamber (bottom-right sector)
+    const exitRoom={id:1,x:38,y:38,w:8,h:8,kind:'exit',cx:42,cy:42};
+    rooms.push(exitRoom);
+    for(let y=exitRoom.y;y<exitRoom.y+exitRoom.h;y++){
+      for(let x=exitRoom.x;x<exitRoom.x+exitRoom.w;x++)setTile(x,y,4);
     }
 
-    const targetRooms=9+Math.floor(rng()*3);
-    for(let attempt=0;attempt<250&&rooms.length<targetRooms;attempt++){
+    // Procedural Maze Rooms
+    const targetRooms=10+Math.floor(rng()*3);
+    for(let attempt=0;attempt<280&&rooms.length<targetRooms;attempt++){
       const rw=4+Math.floor(rng()*4);
       const rh=4+Math.floor(rng()*4);
       const rx=2+Math.floor(rng()*(N-rw-4));
@@ -233,7 +372,7 @@ const DungeonGenerator={
       }
     }
 
-    const corridorCells=[];
+    // Carve 2-tile wide L-corridors
     const carveCorridor=(x0,y0,x1,y1)=>{
       let cx=x0,cy=y0;
       const horizFirst=rng()<0.5;
@@ -243,7 +382,6 @@ const DungeonGenerator={
             const tx=nx+dx,ty=ny+dy;
             if(tx>=1&&ty>=1&&tx<N-1&&ty<N-1&&grid[ty*N+tx]===0){
               grid[ty*N+tx]=2;
-              corridorCells.push({x:tx,y:ty});
             }
           }
         }
@@ -257,6 +395,7 @@ const DungeonGenerator={
       }
     };
 
+    // Minimum Spanning Tree ensures 100% room connectivity
     const connected=[rooms[0]];
     const remaining=rooms.slice(1);
     while(remaining.length>0){
@@ -273,6 +412,7 @@ const DungeonGenerator={
       remaining.splice(bestIdx,1);
     }
 
+    // Extra loop junctions & rewarding dead-end branches
     if(rooms.length>=5){
       carveCorridor(rooms[2].cx,rooms[2].cy,rooms[4].cx,rooms[4].cy);
     }
@@ -287,8 +427,9 @@ const DungeonGenerator={
       deadEnds.push({x:ex,y:ey});
     }
 
+    // Secret Chamber behind cracked Hidden Passage
     let hiddenPassage=null,secretRoom=null;
-    for(let attempt=0;attempt<120&&!secretRoom;attempt++){
+    for(let attempt=0;attempt<140&&!secretRoom;attempt++){
       const base=rooms[2+Math.floor(rng()*(rooms.length-2))];
       const sx=base.x+base.w+1;
       const sy=base.y;
@@ -300,18 +441,26 @@ const DungeonGenerator={
       }
     }
 
+    // Locked Door on an approach corridor to Exit Chamber
     let lockedDoor=null;
-    for(let dx=-3;dx<=3&&!lockedDoor;dx++){
-      const tx=bossRoom.x-1,ty=bossRoom.cy+dx;
+    for(let dy=-3;dy<=3&&!lockedDoor;dy++){
+      const tx=exitRoom.x-1,ty=exitRoom.cy+dy;
       if(tx>2&&ty>2&&ty<N-2&&getTile(tx,ty)>0&&getTile(tx,ty-1)===0&&getTile(tx,ty+1)===0){
         lockedDoor={x:tx,y:ty};
       }
     }
 
     const spawnPoint={x:spawnRoom.cx+0.5,y:spawnRoom.cy+0.5};
-    const exitPoint={x:bossRoom.cx+0.5,y:bossRoom.cy-2.0};
-    const bossPoint={x:bossRoom.cx+0.5,y:bossRoom.cy+0.5};
+    const exitPoint={x:exitRoom.cx+0.5,y:exitRoom.cy+0.5};
 
+    // Place atmospheric wall torches inside rooms
+    const torches=[];
+    for(const r of rooms){
+      torches.push({x:r.x+0.5,y:r.y+0.5});
+      if(r.w>=6)torches.push({x:r.x+r.w-0.5,y:r.y+0.5});
+    }
+
+    // BFS Reachability Audit
     const visited=new Uint8Array(N*N);
     const q=[[spawnRoom.cx,spawnRoom.cy]];
     visited[spawnRoom.cy*N+spawnRoom.cx]=1;
@@ -341,10 +490,10 @@ const DungeonGenerator={
       deadEnds,
       spawnPoint,
       exitPoint,
-      bossPoint,
       hiddenPassage,
       secretRoom,
       lockedDoor,
+      torches,
       reachableFloor,
       rng
     };
@@ -352,7 +501,7 @@ const DungeonGenerator={
 };
 
 // ============================================================================
-// 3. TRAP & OBJECT SYSTEM (Spike, Arrow, Pressure Plate, Locked Door, Hidden Passage)
+// 3. TRAP & OBJECT SYSTEM (Pixel-Art Spike, Arrow, Pressure Plate, Locked Door, Hidden Wall)
 // ============================================================================
 const TrapSystem={
   traps:[],
@@ -367,23 +516,22 @@ const TrapSystem={
     const N=layout.size;
     const used=new Set([
       `${Math.floor(layout.spawnPoint.x)},${Math.floor(layout.spawnPoint.y)}`,
-      `${Math.floor(layout.exitPoint.x)},${Math.floor(layout.exitPoint.y)}`,
-      `${Math.floor(layout.bossPoint.x)},${Math.floor(layout.bossPoint.y)}`
+      `${Math.floor(layout.exitPoint.x)},${Math.floor(layout.exitPoint.y)}`
     ]);
 
     const addMech=(m)=>{this.mechanisms.push(m);used.add(`${m.x},${m.y}`);};
 
     if(layout.lockedDoor){
-      addMech({id:'door_boss',kind:'door',x:layout.lockedDoor.x,y:layout.lockedDoor.y,open:false});
+      addMech({id:'door_exit',kind:'door',x:layout.lockedDoor.x,y:layout.lockedDoor.y,open:false});
       const candidates=layout.reachableFloor.filter(c=>
         c.type===1&&
         Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)>6&&
-        Math.hypot(c.x-layout.bossPoint.x,c.y-layout.bossPoint.y)>9&&
+        Math.hypot(c.x-layout.exitPoint.x,c.y-layout.exitPoint.y)>9&&
         !used.has(`${c.x},${c.y}`)
       );
       if(candidates.length>0){
         const pt=candidates[Math.floor(rng()*candidates.length)];
-        addMech({id:'plate_boss',kind:'plate',x:pt.x,y:pt.y,pressed:false,targetId:'door_boss',label:'Boss Gate unlocked!'});
+        addMech({id:'plate_exit',kind:'plate',x:pt.x,y:pt.y,pressed:false,targetId:'door_exit',label:'Iron Portcullis unlocked!'});
       }else{
         this.mechanisms[0].open=true;
       }
@@ -406,11 +554,11 @@ const TrapSystem={
     }
 
     const cfg=DIFFICULTIES[layout.difficulty]||DIFFICULTIES.EASY;
-    const trapTarget=6+cfg.lootMult*3;
+    const trapTarget=7+cfg.lootMult*3;
     const floorPool=layout.reachableFloor.filter(c=>
       (c.type===1||c.type===2)&&
-      Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)>5.5&&
-      Math.hypot(c.x-layout.bossPoint.x,c.y-layout.bossPoint.y)>5.5&&
+      Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)>5.0&&
+      Math.hypot(c.x-layout.exitPoint.x,c.y-layout.exitPoint.y)>4.5&&
       !used.has(`${c.x},${c.y}`)
     );
 
@@ -426,7 +574,7 @@ const TrapSystem={
         }
       }
 
-      if(wallDir&&rng()<0.42){
+      if(wallDir&&rng()<0.44){
         this.traps.push({
           kind:'arrow',
           x:cell.x+0.5,
@@ -468,14 +616,14 @@ const TrapSystem={
 
     for(const m of this.mechanisms){
       if(m.kind!=='plate'||m.pressed)continue;
-      const pOn=Math.hypot(player.x-(m.x+0.5),player.y-(m.y+0.5))<0.65;
-      const bOn=companion&&Math.hypot(companion.x-(m.x+0.5),companion.y-(m.y+0.5))<0.65;
+      const pOn=Math.hypot(player.x-(m.x+0.5),player.y-(m.y+0.5))<0.68;
+      const bOn=companion&&Math.hypot(companion.x-(m.x+0.5),companion.y-(m.y+0.5))<0.68;
       if(pOn||bOn){
         m.pressed=true;
         const target=this.mechanisms.find(t=>t.id===m.targetId);
         if(target)target.open=true;
         if(api.AU)api.AU.sfx('quest');
-        if(api.toast)api.toast(m.label||'Mechanism activated!',3000);
+        if(api.toast)api.toast(m.label||'Switch activated!',3000);
         if(api.fx)api.fx.push({x:m.x+0.5,y:m.y+0.5,t:0,big:true});
       }
     }
@@ -526,44 +674,43 @@ const TrapSystem={
     const api=PW.worldApi;
     if(!api)return;
 
+    // Pixel-art Pressure Plates
     for(const m of this.mechanisms){
       if(m.kind!=='plate')continue;
       const p=api.screenPos(m.x+0.5,m.y+0.5);
       if(p.x<-60||p.x>api.W+60||p.y<-60||p.y>api.H+60)continue;
+      const cx=Math.round(p.x),cy=Math.round(p.y);
       ctx.save();
-      ctx.fillStyle=m.pressed?'#16a34a':'#eab308';
-      ctx.strokeStyle='#0f172a';ctx.lineWidth=1.5;
-      ctx.beginPath();
-      ctx.moveTo(p.x,p.y-7);ctx.lineTo(p.x+14,p.y);ctx.lineTo(p.x,p.y+7);ctx.lineTo(p.x-14,p.y);
-      ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle='#0f172a';
+      ctx.beginPath();ctx.moveTo(cx,cy-9);ctx.lineTo(cx+18,cy);ctx.lineTo(cx,cy+9);ctx.lineTo(cx-18,cy);ctx.closePath();ctx.fill();
+      const off=m.pressed?2:0;
+      ctx.fillStyle=m.pressed?'#15803d':'#ca8a04';
+      ctx.beginPath();ctx.moveTo(cx,cy-7+off);ctx.lineTo(cx+14,cy+off);ctx.lineTo(cx,cy+7+off);ctx.lineTo(cx-14,cy+off);ctx.closePath();ctx.fill();
+      px(ctx,cx-2,cy-2+off,4,4,m.pressed?'#86efac':'#fef08a');
       ctx.restore();
     }
 
+    // Pixel-art Spike Grilles & Wall Arrow Turrets
     for(const tr of this.traps){
       const p=api.screenPos(tr.x,tr.y);
       if(p.x<-60||p.x>api.W+60||p.y<-60||p.y>api.H+60)continue;
+      const cx=Math.round(p.x),cy=Math.round(p.y);
       ctx.save();
       if(tr.kind==='spike'){
-        ctx.fillStyle=tr.active?'#7f1d1d':tr.warn?'#92400e':'#1e293b';
-        ctx.strokeStyle='#0f172a';ctx.lineWidth=1;
-        ctx.beginPath();
-        ctx.moveTo(p.x,p.y-9);ctx.lineTo(p.x+18,p.y);ctx.lineTo(p.x,p.y+9);ctx.lineTo(p.x-18,p.y);
-        ctx.closePath();ctx.fill();ctx.stroke();
+        ctx.fillStyle=tr.active?'#450a0a':tr.warn?'#451a03':'#0f172a';
+        ctx.beginPath();ctx.moveTo(cx,cy-10);ctx.lineTo(cx+20,cy);ctx.lineTo(cx,cy+10);ctx.lineTo(cx-20,cy);ctx.closePath();ctx.fill();
 
-        const h=tr.active?9:tr.warn?3:1;
-        ctx.fillStyle=tr.active?'#f87171':tr.warn?'#fbbf24':'#64748b';
-        for(const [ox,oy] of [[-6,-2],[6,-2],[0,2],[-6,3],[6,3]]){
-          ctx.beginPath();
-          ctx.moveTo(p.x+ox-2,p.y+oy);
-          ctx.lineTo(p.x+ox,p.y+oy-h);
-          ctx.lineTo(p.x+ox+2,p.y+oy);
-          ctx.closePath();ctx.fill();
+        const h=tr.active?11:tr.warn?4:2;
+        const tipCol=tr.active?'#f87171':tr.warn?'#fbbf24':'#94a3b8';
+        for(const [ox,oy] of [[-7,-2],[7,-2],[0,0],[-7,3],[7,3]]){
+          px(ctx,cx+ox-1,cy+oy-h,3,h,'#475569');
+          px(ctx,cx+ox-1,cy+oy-h,2,3,tipCol);
         }
       }else if(tr.kind==='arrow'){
-        ctx.fillStyle='#475569';
-        ctx.fillRect(Math.round(p.x)-5,Math.round(p.y)-10,10,10);
-        ctx.fillStyle='#ef4444';
-        ctx.fillRect(Math.round(p.x)-2,Math.round(p.y)-7,4,4);
+        px(ctx,cx-7,cy-16,14,16,'#1e293b');
+        px(ctx,cx-6,cy-15,12,14,'#475569');
+        px(ctx,cx-4,cy-11,8,5,'#090d16');
+        px(ctx,cx-2,cy-10,4,3,'#ef4444');
       }
       ctx.restore();
     }
@@ -576,32 +723,36 @@ const TrapSystem={
     for(const m of this.mechanisms){
       if(m.kind==='door'&&!m.open){
         const p=api.screenPos(m.x+0.5,m.y+0.5);
+        const cx=Math.round(p.x),by=Math.round(p.y);
         ctx.save();
-        ctx.fillStyle='#334155';ctx.strokeStyle='#0f172a';ctx.lineWidth=1.5;
-        ctx.fillRect(Math.round(p.x)-14,Math.round(p.y)-34,28,34);
-        ctx.strokeRect(Math.round(p.x)-14,Math.round(p.y)-34,28,34);
-        ctx.fillStyle='#f59e0b';
-        ctx.fillRect(Math.round(p.x)-3,Math.round(p.y)-20,6,6);
+        px(ctx,cx-16,by-38,32,38,'#0f172a');
+        px(ctx,cx-14,by-36,28,34,'#334155');
+        for(let bx=-10;bx<=10;bx+=5){
+          px(ctx,cx+bx,by-34,2,30,'#94a3b8');
+        }
+        px(ctx,cx-14,by-22,28,3,'#64748b');
+        px(ctx,cx-4,by-24,8,7,'#f59e0b');
         ctx.restore();
       }else if(m.kind==='hidden'&&!m.open){
         MazeRenderer.drawWallBlock(ctx,m.x,m.y,true);
       }
     }
 
+    // Feathered Pixel Arrows
     for(const a of this.arrows){
       const p=api.screenPos(a.x,a.y);
+      const cx=Math.round(p.x),cy=Math.round(p.y)-10;
       ctx.save();
-      ctx.fillStyle='#fef08a';
-      ctx.strokeStyle='#ef4444';
-      ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.arc(p.x,p.y-10,3.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+      px(ctx,cx-5,cy-1,10,2,'#d97706');
+      px(ctx,cx+3,cy-2,4,4,'#f8fafc');
+      px(ctx,cx-6,cy-2,3,4,'#ef4444');
       ctx.restore();
     }
   }
 };
 
 // ============================================================================
-// 4. DUNGEON LOOT (Chests & Rare Resource Nodes scaled by Difficulty & Seed)
+// 4. DUNGEON LOOT (Pixel-Art Treasure Chests & Rare Crystal Nodes)
 // ============================================================================
 const DungeonLoot={
   chests:[],
@@ -614,8 +765,7 @@ const DungeonLoot={
     const rng=layout.rng;
     const occupied=new Set([
       `${Math.floor(layout.spawnPoint.x)},${Math.floor(layout.spawnPoint.y)}`,
-      `${Math.floor(layout.exitPoint.x)},${Math.floor(layout.exitPoint.y)}`,
-      `${Math.floor(layout.bossPoint.x)},${Math.floor(layout.bossPoint.y)}`
+      `${Math.floor(layout.exitPoint.x)},${Math.floor(layout.exitPoint.y)}`
     ]);
     for(const tr of TrapSystem.traps)occupied.add(`${Math.floor(tr.x)},${Math.floor(tr.y)}`);
     for(const m of TrapSystem.mechanisms)occupied.add(`${m.x},${m.y}`);
@@ -630,16 +780,13 @@ const DungeonLoot={
         y:y+0.5,
         tier,
         opened:false,
-        reach:40
+        reach:42
       });
       return true;
     };
 
-    if(layout.secretRoom){
-      placeChest(layout.secretRoom.cx,layout.secretRoom.cy,'secret');
-    }
-
-    placeChest(Math.floor(layout.bossPoint.x)+1,Math.floor(layout.bossPoint.y)+1,'boss');
+    if(layout.secretRoom)placeChest(layout.secretRoom.cx,layout.secretRoom.cy,'secret');
+    placeChest(Math.floor(layout.exitPoint.x)-1,Math.floor(layout.exitPoint.y)+1,'sanctuary');
 
     for(const de of layout.deadEnds){
       if(this.chests.length<cfg.chestCount)placeChest(de.x,de.y,'branch');
@@ -647,7 +794,7 @@ const DungeonLoot={
 
     const floorCandidates=layout.reachableFloor.filter(c=>
       (c.type===1||c.type===3)&&
-      Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)>5&&
+      Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)>4.5&&
       !occupied.has(`${c.x},${c.y}`)
     );
 
@@ -663,7 +810,7 @@ const DungeonLoot={
       const k=`${c.x},${c.y}`;
       if(occupied.has(k))continue;
       occupied.add(k);
-      const kind=rng()<0.65?'crystal':'rock';
+      const kind=rng()<0.68?'crystal':'rock';
       this.nodes.push({
         id:this.nodes.length+1,
         x:c.x+0.5,
@@ -671,7 +818,7 @@ const DungeonLoot={
         kind,
         charges:3,
         max:3,
-        reach:38
+        reach:40
       });
     }
   },
@@ -682,15 +829,15 @@ const DungeonLoot={
     const cfg=DIFFICULTIES[DungeonManager.difficulty]||DIFFICULTIES.EASY;
     ch.opened=true;
 
-    const mult=cfg.lootMult*(ch.tier==='boss'||ch.tier==='secret'?2:1);
+    const mult=cfg.lootMult*(ch.tier==='sanctuary'||ch.tier==='secret'?2:1);
     const crystals=1+Math.floor(Math.random()*mult);
     const coins=2*mult;
     const rewards=[{id:'crystal',qty:crystals},{id:'ancient_coin',qty:coins}];
 
-    if(ch.tier==='boss'||cfg.id==='HARD'||cfg.id==='BRUTAL'){
+    if(ch.tier==='sanctuary'||ch.tier==='secret'||cfg.id==='HARD'||cfg.id==='BRUTAL'){
       rewards.push({id:'dungeon_core',qty:1});
     }
-    if(Math.random()<0.45){
+    if(Math.random()<0.5){
       const rareFish=['fish_trout','fish_koi','fish_crystal','fish_spirit'];
       const pick=rareFish[Math.min(rareFish.length-1,Math.floor(Math.random()*cfg.lootMult))];
       rewards.push({id:pick,qty:1});
@@ -722,64 +869,82 @@ const DungeonLoot={
     const api=PW.worldApi,SP=PW.sprites;
     if(!api)return;
 
+    // Custom Canvas 2D Pixel-Art Banded Treasure Chests
     for(const ch of this.chests){
       const p=api.screenPos(ch.x,ch.y);
       if(p.x<-80||p.x>api.W+80||p.y<-80||p.y>api.H+80)continue;
-      if(SP)SP.shadow(ctx,p.x,p.y,15);
-      const drawn=SP&&SP.still(ctx,'chest',p.x,p.y,ch.opened?{variant:'grey',alpha:0.75}:{});
-      if(!drawn){
-        const cx=Math.round(p.x),by=Math.round(p.y);
-        ctx.fillStyle=ch.opened?'#475569':'#b45309';
-        ctx.strokeStyle='#0f172a';ctx.lineWidth=1.5;
-        ctx.fillRect(cx-10,by-14,20,14);ctx.strokeRect(cx-10,by-14,20,14);
-        ctx.fillStyle=ch.opened?'#64748b':'#fbbf24';
-        ctx.fillRect(cx-2,by-9,4,4);
+      const cx=Math.round(p.x),by=Math.round(p.y);
+      if(SP)SP.shadow(ctx,cx,by,15);
+
+      const isRare=ch.tier==='sanctuary'||ch.tier==='secret';
+      const trim=ch.opened?'#64748b':(isRare?'#38bdf8':'#fbbf24');
+      const wood=ch.opened?'#334155':'#78350f';
+      const woodLight=ch.opened?'#475569':'#b45309';
+
+      px(ctx,cx-12,by-16,24,16,'#090d16');
+      px(ctx,cx-11,by-15,22,14,wood);
+      px(ctx,cx-11,by-15,22,6,woodLight);
+      // Gold/Mythril corner straps & clasp
+      px(ctx,cx-11,by-15,3,14,trim);
+      px(ctx,cx+8,by-15,3,14,trim);
+      if(!ch.opened){
+        px(ctx,cx-11,by-10,22,2,'#090d16');
+        px(ctx,cx-3,by-12,6,6,trim);
+        px(ctx,cx-1,by-10,2,2,'#ffffff');
+      }else{
+        px(ctx,cx-9,by-13,18,4,'#090d16');
       }
     }
 
+    // Custom Pixel-Art Faceted Crystal & Ore Clusters
     for(const n of this.nodes){
       const p=api.screenPos(n.x,n.y);
       if(p.x<-80||p.x>api.W+80||p.y<-80||p.y>api.H+80)continue;
+      const cx=Math.round(p.x),by=Math.round(p.y);
       const d=n.charges<=0;
       if(SP){
-        SP.shadow(ctx,p.x,p.y,d?10:20);
-        if(!d&&n.kind==='crystal')SP.glow(ctx,p.x,p.y-18,36,0.16+0.05*Math.sin(elapsed*3+n.id),'rgba(56,189,248,1)');
-        const sid=n.kind==='crystal'?'crystal_ore':'rock_boulder';
-        if(SP.still(ctx,sid,p.x,p.y,d?{scale:0.5,variant:'grey'}:{}))continue;
+        SP.shadow(ctx,cx,by,d?10:20);
+        if(!d&&n.kind==='crystal')SP.glow(ctx,cx,by-16,38,0.18+0.06*Math.sin(elapsed*3+n.id),'rgba(56,189,248,1)');
       }
-      ctx.fillStyle=d?'#475569':(n.kind==='crystal'?'#38bdf8':'#94a3b8');
-      ctx.fillRect(Math.round(p.x)-8,Math.round(p.y)-12,16,12);
+      // Stone base
+      px(ctx,cx-11,by-8,22,8,'#1e293b');
+      px(ctx,cx-9,by-11,18,7,'#475569');
+      if(!d){
+        if(n.kind==='crystal'){
+          px(ctx,cx-6,by-20,5,12,'#0284c7');
+          px(ctx,cx-5,by-22,3,12,'#38bdf8');
+          px(ctx,cx+1,by-18,5,10,'#0369a1');
+          px(ctx,cx+2,by-19,3,9,'#bae6fd');
+          px(ctx,cx-2,by-15,4,8,'#7dd3fc');
+        }else{
+          px(ctx,cx-6,by-15,12,7,'#94a3b8');
+          px(ctx,cx-4,by-14,5,3,'#e2e8f0');
+        }
+      }
     }
   }
 };
 
 // ============================================================================
-// 5. DUNGEON ENEMY & BOSS SYSTEM (Lv.1–999 across 4 Difficulties)
+// 5. DUNGEON ENEMY SYSTEM (Procedural Pixel-Art Enemies by Difficulty — Bosses in P09)
 // ============================================================================
 const ENEMY_POOLS={
   EASY:[
-    {type:'bat',name:'Cave Bat',baseHp:32,baseAtk:7,speed:2.9,color:'#a855f7',accent:'#e9d5ff',size:11},
-    {type:'slime',name:'Moss Slime',baseHp:46,baseAtk:9,speed:1.9,color:'#22c55e',accent:'#bbf7d0',size:13}
+    {type:'bat',name:'Cave Bat',baseHp:30,baseAtk:7,speed:2.8,primary:'#7e22ce',secondary:'#d8b4fe',eye:'#fef08a'},
+    {type:'slime',name:'Moss Slime',baseHp:44,baseAtk:9,speed:1.9,primary:'#16a34a',secondary:'#86efac',eye:'#090d16'}
   ],
   NORMAL:[
-    {type:'goblin',name:'Low-tier Goblin',baseHp:75,baseAtk:15,speed:2.5,color:'#65a30d',accent:'#fef08a',size:14},
-    {type:'wolf',name:'Cave Wolf',baseHp:68,baseAtk:18,speed:3.3,color:'#64748b',accent:'#f8fafc',size:14}
+    {type:'goblin',name:'Cave Goblin',baseHp:72,baseAtk:14,speed:2.5,primary:'#4d7c0f',secondary:'#bef264',eye:'#ef4444'},
+    {type:'wolf',name:'Cavern Wolf',baseHp:66,baseAtk:17,speed:3.2,primary:'#475569',secondary:'#cbd5e1',eye:'#38bdf8'}
   ],
   HARD:[
-    {type:'elite_goblin',name:'Elite Goblin',baseHp:140,baseAtk:26,speed:2.8,color:'#ea580c',accent:'#fed7aa',size:16},
-    {type:'dread_wolf',name:'Shadow Wolf',baseHp:130,baseAtk:30,speed:3.6,color:'#4f46e5',accent:'#c7d2fe',size:16}
+    {type:'goblin',name:'Armored Goblin',baseHp:135,baseAtk:25,speed:2.8,primary:'#c2410c',secondary:'#fdba74',eye:'#fef08a'},
+    {type:'wolf',name:'Shadow Hound',baseHp:125,baseAtk:28,speed:3.5,primary:'#3730a3',secondary:'#a5b4fc',eye:'#f43f5e'}
   ],
   BRUTAL:[
-    {type:'elite_monster',name:'Abyssal Berserker',baseHp:240,baseAtk:42,speed:3.1,color:'#dc2626',accent:'#fecaca',size:18},
-    {type:'elite_goblin',name:'Dread Warlord',baseHp:220,baseAtk:38,speed:2.9,color:'#9333ea',accent:'#f3e8ff',size:17}
+    {type:'elite',name:'Rift Stalker',baseHp:220,baseAtk:38,speed:3.1,primary:'#991b1b',secondary:'#fca5a5',eye:'#fef08a'},
+    {type:'goblin',name:'Abyss Raider',baseHp:205,baseAtk:35,speed:2.9,primary:'#581c87',secondary:'#e9d5ff',eye:'#ef4444'}
   ]
-};
-
-const BOSS_TEMPLATES={
-  EASY:{type:'boss_slime',name:'King Slime',baseHp:140,baseAtk:16,speed:2.1,color:'#10b981',accent:'#fef08a',size:24},
-  NORMAL:{type:'boss_goblin',name:'Goblin Chieftain',baseHp:260,baseAtk:26,speed:2.5,color:'#0284c7',accent:'#bae6fd',size:25},
-  HARD:{type:'high_boss',name:'High-level Boss',baseHp:480,baseAtk:40,speed:2.7,color:'#d97706',accent:'#fef08a',size:28},
-  BRUTAL:{type:'nightmare_boss',name:'Nightmare Boss',baseHp:880,baseAtk:62,speed:3.0,color:'#b91c1c',accent:'#fca5a5',size:32}
 };
 
 const DungeonEnemy={
@@ -791,34 +956,9 @@ const DungeonEnemy={
     const pool=ENEMY_POOLS[cfg.id]||ENEMY_POOLS.EASY;
     const rng=layout.rng;
 
-    const bt=BOSS_TEMPLATES[cfg.id]||BOSS_TEMPLATES.EASY;
-    const bossLv=cfg.lvMax;
-    const bossHp=Math.round(bt.baseHp*(1+bossLv/350));
-    this.enemies.push({
-      id:1,
-      isBoss:true,
-      type:bt.type,
-      name:bt.name,
-      level:bossLv,
-      hp:bossHp,
-      maxHp:bossHp,
-      atk:Math.round(bt.baseAtk*(1+bossLv/500)),
-      speed:bt.speed,
-      color:bt.color,
-      accent:bt.accent,
-      size:bt.size,
-      x:layout.bossPoint.x,
-      y:layout.bossPoint.y,
-      hx:layout.bossPoint.x,
-      hy:layout.bossPoint.y,
-      state:'IDLE',
-      atkCd:0,
-      hurtTimer:0
-    });
-
     const candidates=layout.reachableFloor.filter(c=>
-      Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)>7.5&&
-      Math.hypot(c.x-layout.bossPoint.x,c.y-layout.bossPoint.y)>6.0
+      Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)>7.0&&
+      Math.hypot(c.x-layout.exitPoint.x,c.y-layout.exitPoint.y)>4.5
     );
 
     for(let i=0;i<cfg.enemyCount&&candidates.length>0;i++){
@@ -826,11 +966,10 @@ const DungeonEnemy={
       const c=candidates.splice(idx,1)[0];
       const tpl=pool[Math.floor(rng()*pool.length)];
       const distRatio=Math.min(1,Math.hypot(c.x-layout.spawnPoint.x,c.y-layout.spawnPoint.y)/55);
-      const lv=Math.max(1,Math.min(999,Math.round(cfg.lvMin+(cfg.lvMax-cfg.lvMin)*(0.15+distRatio*0.75)+rng()*10)));
+      const lv=Math.max(1,Math.min(999,Math.round(cfg.lvMin+(cfg.lvMax-cfg.lvMin)*(0.15+distRatio*0.75)+rng()*8)));
       const maxHp=Math.round(tpl.baseHp*(1+lv/420));
       this.enemies.push({
         id:this.enemies.length+1,
-        isBoss:false,
         type:tpl.type,
         name:tpl.name,
         level:lv,
@@ -838,13 +977,11 @@ const DungeonEnemy={
         maxHp,
         atk:Math.round(tpl.baseAtk*(1+lv/550)),
         speed:tpl.speed,
-        color:tpl.color,
-        accent:tpl.accent,
-        size:tpl.size,
+        primary:tpl.primary,
+        secondary:tpl.secondary,
+        eye:tpl.eye,
         x:c.x+0.5,
         y:c.y+0.5,
-        hx:c.x+0.5,
-        hy:c.y+0.5,
         state:'PATROL',
         atkCd:0,
         hurtTimer:0
@@ -852,11 +989,11 @@ const DungeonEnemy={
     }
   },
 
-  findNearestEnemy(px,py,maxDist=1.9){
+  findNearestEnemy(pxX,pyY,maxDist=2.0){
     let best=null,bestD=Infinity;
     for(const e of this.enemies){
       if(e.hp<=0)continue;
-      const d=Math.hypot(e.x-px,e.y-py);
+      const d=Math.hypot(e.x-pxX,e.y-pyY);
       if(d<=maxDist&&d<bestD){best=e;bestD=d;}
     }
     return best;
@@ -871,19 +1008,13 @@ const DungeonEnemy={
     const nx=e.x+(dx/l)*0.35,ny=e.y+(dy/l)*0.35;
     if(!DungeonManager.blockedAt(nx,ny)){e.x=nx;e.y=ny;}
 
-    if(api&&api.fx)api.fx.push({x:e.x,y:e.y,t:0,big:e.isBoss});
+    if(api&&api.fx)api.fx.push({x:e.x,y:e.y,t:0});
     if(api&&api.AU)api.AU.sfx('chop');
 
     if(e.hp<=0){
       const cfg=DIFFICULTIES[DungeonManager.difficulty]||DIFFICULTIES.EASY;
-      if(api&&api.addItem)api.addItem('ancient_coin',e.isBoss?5*cfg.lootMult:cfg.lootMult);
-      if(e.isBoss){
-        if(api&&api.addItem)api.addItem('dungeon_core',1);
-        if(api&&api.AU)api.AU.sfx('quest');
-        if(api&&api.toast)api.toast(`BOSS DEFEATED: ${e.name} (Lv.${e.level})! Return Portal unlocked!`,4200);
-      }else if(api&&api.toast){
-        api.toast(`Defeated ${e.name} (Lv.${e.level})!`,1600);
-      }
+      if(api&&api.addItem)api.addItem('ancient_coin',cfg.lootMult);
+      if(api&&api.toast)api.toast(`Defeated ${e.name} (Lv.${e.level})! +${cfg.lootMult} Ancient Coin`,1800);
     }
   },
 
@@ -895,13 +1026,10 @@ const DungeonEnemy={
       if(e.hurtTimer>0)e.hurtTimer=Math.max(0,e.hurtTimer-dt);
 
       const dPlayer=Math.hypot(player.x-e.x,player.y-e.y);
-      const aggroRange=e.isBoss?8.5:6.2;
-      const atkRange=e.isBoss?1.35:0.95;
-
-      if(dPlayer<=aggroRange){
-        if(dPlayer<=atkRange){
+      if(dPlayer<=6.5){
+        if(dPlayer<=0.95){
           if(e.atkCd<=0){
-            e.atkCd=e.isBoss?1.35:1.55;
+            e.atkCd=1.5;
             if(api&&api.damagePlayer)api.damagePlayer(e.atk,`${e.name} (Lv.${e.level})`);
           }
         }else{
@@ -919,6 +1047,60 @@ const DungeonEnemy={
     }
   },
 
+  drawPixelSprite(ctx,e,cx,by,elapsed){
+    const flash=e.hurtTimer>0;
+    const c1=flash?'#ffffff':e.primary;
+    const c2=flash?'#ffffff':e.secondary;
+
+    if(e.type==='bat'){
+      const flap=Math.sin(elapsed*18+e.id)*5;
+      const hover=Math.sin(elapsed*6+e.id)*2-16;
+      px(ctx,cx-5,by+hover-5,10,9,'#090d16');
+      px(ctx,cx-4,by+hover-4,8,7,c1);
+      // Wings
+      px(ctx,cx-14,by+hover-6+flap,10,5,c1);
+      px(ctx,cx+4,by+hover-6+flap,10,5,c1);
+      px(ctx,cx-12,by+hover-5+flap,7,2,c2);
+      px(ctx,cx+5,by+hover-5+flap,7,2,c2);
+      // Eyes
+      px(ctx,cx-3,by+hover-2,2,2,e.eye);
+      px(ctx,cx+1,by+hover-2,2,2,e.eye);
+    }else if(e.type==='slime'){
+      const squish=Math.sin(elapsed*7+e.id)*2;
+      const w=22+Math.round(squish),h=15-Math.round(squish);
+      px(ctx,cx-w/2-1,by-h-1,w+2,h+1,'#090d16');
+      px(ctx,cx-w/2,by-h,w,h,c1);
+      px(ctx,cx-w/2+3,by-h+2,w-6,4,c2);
+      px(ctx,cx-5,by-Math.round(h*0.55),2,3,e.eye);
+      px(ctx,cx+3,by-Math.round(h*0.55),2,3,e.eye);
+    }else if(e.type==='wolf'){
+      const bob=Math.abs(Math.sin(elapsed*8+e.id))*2;
+      px(ctx,cx-11,by-15-bob,22,11,'#090d16');
+      px(ctx,cx-10,by-14-bob,20,9,c1);
+      px(ctx,cx-10,by-14-bob,18,3,c2);
+      // Legs
+      px(ctx,cx-8,by-5,3,5,'#1e293b');
+      px(ctx,cx+5,by-5,3,5,'#1e293b');
+      // Head & Ears
+      px(ctx,cx+4,by-21-bob,9,9,c1);
+      px(ctx,cx+5,by-24-bob,2,3,c2);
+      px(ctx,cx+9,by-24-bob,2,3,c2);
+      px(ctx,cx+9,by-18-bob,2,2,e.eye);
+    }else{
+      // Goblin / Elite humanoid pixel-art sprite
+      const bob=Math.floor(elapsed*8+e.id)%2;
+      px(ctx,cx-7,by-26-bob,14,18,'#090d16');
+      px(ctx,cx-6,by-25-bob,12,16,c1);
+      px(ctx,cx-5,by-33-bob,10,9,c2);
+      px(ctx,cx-3,by-30-bob,2,2,e.eye);
+      px(ctx,cx+1,by-30-bob,2,2,e.eye);
+      // Legs & Weapon
+      px(ctx,cx-5,by-9,4,9,'#1e293b');
+      px(ctx,cx+1,by-9,4,9,'#1e293b');
+      px(ctx,cx+7,by-24-bob,3,14,'#94a3b8');
+    }
+  },
+
   draw(ctx,elapsed){
     const api=PW.worldApi,SP=PW.sprites;
     if(!api)return;
@@ -928,41 +1110,21 @@ const DungeonEnemy={
       const p=api.screenPos(e.x,e.y);
       if(p.x<-100||p.x>api.W+100||p.y<-100||p.y>api.H+100)continue;
       const cx=Math.round(p.x),by=Math.round(p.y);
-      const bob=Math.sin(elapsed*6+e.id)*2;
 
-      if(SP)SP.shadow(ctx,cx,by,e.size);
+      if(SP)SP.shadow(ctx,cx,by,14);
       ctx.save();
+      this.drawPixelSprite(ctx,e,cx,by,elapsed);
 
-      ctx.fillStyle=e.hurtTimer>0?'#ffffff':e.color;
-      ctx.strokeStyle='#090d16';
-      ctx.lineWidth=1.8;
-      const sz=e.size;
-      ctx.beginPath();
-      ctx.arc(cx,by-sz*0.75+bob,sz*0.75,0,Math.PI*2);
-      ctx.fill();ctx.stroke();
-
-      ctx.fillStyle=e.accent;
-      ctx.fillRect(cx-Math.round(sz*0.35),by-Math.round(sz*0.85)+bob,3,3);
-      ctx.fillRect(cx+Math.round(sz*0.18),by-Math.round(sz*0.85)+bob,3,3);
-
-      if(e.isBoss){
-        ctx.strokeStyle='#fbbf24';ctx.lineWidth=1.5;
-        ctx.beginPath();ctx.ellipse(cx,by,sz*1.1,sz*0.55,0,0,Math.PI*2);ctx.stroke();
-      }
-
-      const bw=e.isBoss?54:34;
-      const topY=by-Math.round(sz*1.65)+bob;
-      ctx.fillStyle='rgba(15,23,42,0.88)';
-      ctx.fillRect(cx-bw/2,topY,bw,4);
-      ctx.fillStyle=e.isBoss?'#f59e0b':'#ef4444';
-      ctx.fillRect(cx-bw/2,topY,Math.round(bw*(e.hp/e.maxHp)),4);
+      const bw=34,topY=by-39;
+      px(ctx,cx-bw/2,topY,bw,4,'rgba(15,23,42,0.9)');
+      px(ctx,cx-bw/2,topY,Math.round(bw*(e.hp/e.maxHp)),4,'#ef4444');
 
       ctx.font='bold 9px ui-monospace,monospace';
       ctx.textAlign='center';
       ctx.lineWidth=3;ctx.strokeStyle='#090d16';
       const lbl=`Lv.${e.level} ${e.name}`;
       ctx.strokeText(lbl,cx,topY-3);
-      ctx.fillStyle=e.isBoss?'#fbbf24':'#f8fafc';
+      ctx.fillStyle='#f8fafc';
       ctx.fillText(lbl,cx,topY-3);
       ctx.textAlign='left';
       ctx.restore();
@@ -971,7 +1133,7 @@ const DungeonEnemy={
 };
 
 // ============================================================================
-// 6. MAZE RENDERER (Isometric 2:1 64x32 Dungeon Renderer & Dynamic Lighting)
+// 6. MAZE RENDERER (Isometric 2:1 64x32 Pixel Art Masonry & Lighting Shader)
 // ============================================================================
 const MazeRenderer={
   drawWallBlock(ctx,gx,gy,cracked=false){
@@ -979,26 +1141,43 @@ const MazeRenderer={
     const p=api.screenPos(gx+0.5,gy+0.5);
     const x=Math.round(p.x),y=Math.round(p.y),h=24;
 
+    // Top Stone Cap
     ctx.beginPath();
     ctx.moveTo(x,y-16-h);ctx.lineTo(x+32,y-h);ctx.lineTo(x,y+16-h);ctx.lineTo(x-32,y-h);
     ctx.closePath();
-    ctx.fillStyle=cracked?'#374151':'#262d3d';
+    ctx.fillStyle=cracked?'#374151':'#2c3547';
     ctx.fill();
     ctx.strokeStyle='#0f172a';ctx.lineWidth=1;ctx.stroke();
 
+    // Beveled inner highlight on top face
+    ctx.strokeStyle=cracked?'#64748b':'#475569';
+    ctx.beginPath();
+    ctx.moveTo(x-26,y-h);ctx.lineTo(x,y-13-h);ctx.lineTo(x+26,y-h);
+    ctx.stroke();
+
+    // Left Brick Face
     ctx.beginPath();
     ctx.moveTo(x-32,y-h);ctx.lineTo(x,y+16-h);ctx.lineTo(x,y+16);ctx.lineTo(x-32,y);
     ctx.closePath();
-    ctx.fillStyle='#191e2b';ctx.fill();ctx.stroke();
+    ctx.fillStyle='#1c2333';ctx.fill();ctx.stroke();
 
+    // Right Brick Face
     ctx.beginPath();
     ctx.moveTo(x+32,y-h);ctx.lineTo(x,y+16-h);ctx.lineTo(x,y+16);ctx.lineTo(x+32,y);
     ctx.closePath();
-    ctx.fillStyle='#111520';ctx.fill();ctx.stroke();
+    ctx.fillStyle='#131824';ctx.fill();ctx.stroke();
+
+    // Pixel mortar & moss detail
+    const hVal=((gx*73+gy*37)&7);
+    if(hVal===0){
+      px(ctx,x-18,y-6,6,3,'#2f6b35');
+    }else if(hVal===1){
+      px(ctx,x+10,y-4,6,2,'#334155');
+    }
 
     if(cracked){
-      ctx.strokeStyle='#94a3b8';ctx.lineWidth=1.2;
-      ctx.beginPath();ctx.moveTo(x-8,y-12);ctx.lineTo(x-2,y-4);ctx.lineTo(x-6,y+4);ctx.stroke();
+      ctx.strokeStyle='#cbd5e1';ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.moveTo(x-10,y-14);ctx.lineTo(x-3,y-5);ctx.lineTo(x-8,y+4);ctx.stroke();
     }
   },
 
@@ -1012,7 +1191,7 @@ const MazeRenderer={
     ctx.closePath();
 
     const alt=(gx+gy)%2===0;
-    if(type===4)ctx.fillStyle=alt?'#3b1d2e':'#311726';
+    if(type===4)ctx.fillStyle=alt?'#263849':'#1e2e3d';
     else if(type===3)ctx.fillStyle=alt?'#1e3a4c':'#193140';
     else if(type===2)ctx.fillStyle=alt?'#283142':'#222a38';
     else ctx.fillStyle=alt?'#313b4e':'#2b3445';
@@ -1021,6 +1200,39 @@ const MazeRenderer={
     ctx.strokeStyle='rgba(15,23,42,0.55)';
     ctx.lineWidth=1;
     ctx.stroke();
+
+    // Subtle pixel stone speckles
+    const h=((gx*19+gy*43)&15);
+    if(h===0)px(ctx,x-4,y-2,3,2,'rgba(148,163,184,0.22)');
+    else if(h===1)px(ctx,x+5,y+2,2,2,'rgba(15,23,42,0.45)');
+  },
+
+  drawTorch(ctx,tx,ty,elapsed,idx){
+    const api=PW.worldApi;
+    const p=api.screenPos(tx,ty);
+    if(p.x<-80||p.x>api.W+80||p.y<-80||p.y>api.H+80)return;
+    const cx=Math.round(p.x),by=Math.round(p.y);
+
+    // Sconce bracket & wooden torch
+    px(ctx,cx-2,by-18,4,16,'#78350f');
+    px(ctx,cx-3,by-20,6,3,'#475569');
+
+    // Flickering Pixel Flame
+    const fl=Math.sin(elapsed*14+idx)*1.5;
+    px(ctx,cx-3,by-25+fl,6,6,'#f97316');
+    px(ctx,cx-2,by-27+fl,4,5,'#facc15');
+    px(ctx,cx-1,by-26+fl,2,2,'#ffffff');
+
+    // Warm Torch Shader Glow
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    const r=46+Math.sin(elapsed*10+idx)*4;
+    const g=ctx.createRadialGradient(cx,by-22,2,cx,by-22,r);
+    g.addColorStop(0,'rgba(251,146,60,0.26)');
+    g.addColorStop(1,'rgba(251,146,60,0)');
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.arc(cx,by-22,r,0,Math.PI*2);ctx.fill();
+    ctx.restore();
   },
 
   drawPortal(ctx,pt,label,color,elapsed){
@@ -1028,20 +1240,21 @@ const MazeRenderer={
     const p=api.screenPos(pt.x,pt.y);
     const cx=Math.round(p.x),by=Math.round(p.y);
     ctx.save();
-    const r=15+Math.sin(elapsed*4)*2;
-    const g=ctx.createRadialGradient(cx,by,2,cx,by,r*1.8);
+    const r=16+Math.sin(elapsed*4)*2;
+    const g=ctx.createRadialGradient(cx,by,2,cx,by,r*1.9);
     g.addColorStop(0,color);g.addColorStop(1,'rgba(0,0,0,0)');
     ctx.fillStyle=g;
-    ctx.beginPath();ctx.ellipse(cx,by,r*1.6,r*0.8,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.ellipse(cx,by,r*1.7,r*0.85,0,0,Math.PI*2);ctx.fill();
 
     ctx.strokeStyle=color;ctx.lineWidth=2;
     ctx.beginPath();ctx.ellipse(cx,by,r,r*0.5,0,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(cx,by,r*0.55,r*0.28,0,0,Math.PI*2);ctx.stroke();
 
     ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';
     ctx.lineWidth=3;ctx.strokeStyle='#090d16';
-    ctx.strokeText(label,cx,by-18);
+    ctx.strokeText(label,cx,by-20);
     ctx.fillStyle=color;
-    ctx.fillText(label,cx,by-18);
+    ctx.fillText(label,cx,by-20);
     ctx.textAlign='left';
     ctx.restore();
   },
@@ -1100,6 +1313,10 @@ const MazeRenderer={
     DungeonLoot.draw(ctx,elapsed);
     DungeonEnemy.draw(ctx,elapsed);
 
+    if(layout.torches){
+      layout.torches.forEach((tc,i)=>this.drawTorch(ctx,tc.x,tc.y,elapsed,i));
+    }
+
     if(api.fx&&PW.sprites){
       for(const f of api.fx){
         const p=api.screenPos(f.x,f.y),k=f.t/0.6;
@@ -1109,10 +1326,10 @@ const MazeRenderer={
 
     const pp=api.screenPos(player.x,player.y);
     const hasLantern=api.game&&api.game.progress&&api.game.progress.lantern;
-    const lightR=hasLantern?Math.max(W,H)*0.55:Math.max(W,H)*0.34;
-    const darkGrad=ctx.createRadialGradient(pp.x,pp.y-16,lightR*0.25,pp.x,pp.y-16,lightR);
+    const lightR=hasLantern?Math.max(W,H)*0.56:Math.max(W,H)*0.36;
+    const darkGrad=ctx.createRadialGradient(pp.x,pp.y-16,lightR*0.28,pp.x,pp.y-16,lightR);
     darkGrad.addColorStop(0,'rgba(9,13,22,0)');
-    darkGrad.addColorStop(1,hasLantern?'rgba(9,13,22,0.45)':'rgba(9,13,22,0.78)');
+    darkGrad.addColorStop(1,hasLantern?'rgba(9,13,22,0.42)':'rgba(9,13,22,0.74)');
     ctx.fillStyle=darkGrad;
     ctx.fillRect(0,0,W,H);
 
@@ -1168,7 +1385,7 @@ const DungeonManager={
     this.buildDungeonMinimap();
     if(api.AU)api.AU.sfx('shrine');
     const cfg=DIFFICULTIES[this.difficulty];
-    if(api.toast)api.toast(`Entered [${cfg.label}] Rift Dungeon (50×50 · Lv.${cfg.lvMin}-${cfg.lvMax})!`,3400);
+    if(api.toast)api.toast(`Entered [${cfg.label}] Rift Dungeon (50×50 · Seed ${this.seed})!`,3400);
     if(api.autosave)api.autosave();
   },
 
@@ -1223,10 +1440,10 @@ const DungeonManager={
     if(en)return`Attack ${en.name} (Lv.${en.level})`;
 
     for(const ch of DungeonLoot.chests){
-      if(!ch.opened&&Math.hypot(player.x-ch.x,player.y-ch.y)<1.35)return'Open Treasure Chest';
+      if(!ch.opened&&Math.hypot(player.x-ch.x,player.y-ch.y)<1.4)return'Open Treasure Chest';
     }
     for(const n of DungeonLoot.nodes){
-      if(n.charges>0&&Math.hypot(player.x-n.x,player.y-n.y)<1.35)return`Mine ${n.kind==='crystal'?'Crystal':'Stone'}`;
+      if(n.charges>0&&Math.hypot(player.x-n.x,player.y-n.y)<1.4)return`Mine ${n.kind==='crystal'?'Crystal':'Stone'}`;
     }
     return'';
   },
@@ -1288,7 +1505,7 @@ const DungeonManager={
       for(let x=0;x<N;x++){
         const t=this.layout.grid[y*N+x];
         if(t===0)continue;
-        c.fillStyle=t===4?'#701a75':t===3?'#0369a1':'#475569';
+        c.fillStyle=t===4?'#0284c7':t===3?'#0369a1':'#475569';
         c.fillRect(x,y,1,1);
       }
     }
@@ -1314,9 +1531,8 @@ const DungeonManager={
 
     for(const e of DungeonEnemy.enemies){
       if(e.hp<=0)continue;
-      mc.fillStyle=e.isBoss?'#f43f5e':'#fb7185';
-      const r=e.isBoss?4:2;
-      mc.fillRect(Math.round(e.x*sx)-1,Math.round(e.y*sy)-1,r,r);
+      mc.fillStyle='#fb7185';
+      mc.fillRect(Math.round(e.x*sx)-1,Math.round(e.y*sy)-1,2,2);
     }
 
     mc.fillStyle='#ffffff';
@@ -1343,13 +1559,23 @@ const DungeonManager={
     }
     GateManager.gates=saved.gates.map(g=>({
       id:g.id||GateManager.nextId++,
-      x:Number(g.x)||45,
-      y:Number(g.y)||45,
+      x:Number(g.x)||45.5,
+      y:Number(g.y)||46.5,
       difficulty:DIFFICULTIES[g.difficulty]?g.difficulty:'EASY',
       seed:(g.seed>>>0)||12345,
       cleared:!!g.cleared,
-      reach:44
+      reach:46
     }));
+    // Ensure a starter gate is always present near the village even in older saves
+    if(!GateManager.gates.some(g=>Math.hypot(g.x-50,g.y-50)<15)){
+      const spot=GateManager.findNearestValidSpot(45,46);
+      if(spot){
+        GateManager.gates.unshift({
+          id:GateManager.nextId++,x:spot.x+0.5,y:spot.y+0.5,
+          difficulty:'EASY',seed:5347297,cleared:false,reach:46
+        });
+      }
+    }
     this.active=false;
     this.layout=null;
     if(saved.active&&saved.seed&&DIFFICULTIES[saved.difficulty]){
