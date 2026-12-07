@@ -13,21 +13,18 @@ const C={
   waterShallow:'#5ec8e5',waterDeep:'#247ba0'
 };
 
-// =========================================================================
 // 1. MAP EXPANSION (100x100 ISOMETRIC ZONES, RIVER-TO-LAKE, WOODEN BRIDGES)
-// =========================================================================
 const TILE_W=64,TILE_H=32,MAP=100,SEED=1337;
 const SPAWN={x:50,y:51};
 
 function isLakeOrRiver(x,y){
-  if(x<2||y<2||x>=MAP-2||y>=MAP-2)return true;
   // Western Lake centered at (22, 54)
   const dxW=(x-22)/10.5,dyW=(y-54)/10.5;
   if(dxW*dxW+dyW*dyW+Math.sin(x*.35)*.1<=1.0)return true;
   // Eastern Lake centered at (78, 52)
   const dxE=(x-78)/11.0,dyE=(y-52)/11.0;
   if(dxE*dxE+dyE*dyE+Math.cos(y*.35)*.1<=1.0)return true;
-  // Connecting Winding River across south of village (y ~ 64)
+  // Connecting Winding River south of village (y ~ 64)
   if(x>=26&&x<=74){
     const ry=64+Math.sin(x*0.16)*2.0;
     if(Math.abs(y-ry)<=1.35)return true;
@@ -41,10 +38,10 @@ function isLakeOrRiver(x,y){
 }
 
 const BRIDGES=[
-  {x:50,y:64.2,hw:1.1,hh:2.4,dir:'ns'}, // South Village Bridge over River
-  {x:33.5,y:50,hw:2.4,hh:1.1,dir:'ew'}, // West Lake Bridge
-  {x:66.5,y:50,hw:2.4,hh:1.1,dir:'ew'}, // East Lake Bridge
-  {x:73,y:34,hw:2.2,hh:1.1,dir:'ew'}    // Northern Brook Bridge
+  {x:50,y:64.2,hw:1.1,hh:2.4,dir:'ns'},
+  {x:33.5,y:50,hw:2.4,hh:1.1,dir:'ew'},
+  {x:66.5,y:50,hw:2.4,hh:1.1,dir:'ew'},
+  {x:73,y:34,hw:2.2,hh:1.1,dir:'ew'}
 ];
 
 function onBridge(x,y){
@@ -56,8 +53,8 @@ function onBridge(x,y){
 
 const inWater=(x,y)=>isLakeOrRiver(x,y)&&!onBridge(x,y);
 const reservedAt=(x,y)=>isLakeOrRiver(x,y)||!!onBridge(x,y)||
-  (x>=38&&x<=62&&y>=38&&y<=60)|| // Central Village
-  (x>=41&&x<=59&&y>=6&&y<=22);   // Northern World Tree & Shrine
+  (x>=38&&x<=62&&y>=38&&y<=60)||
+  (x>=41&&x<=59&&y>=6&&y<=22);
 
 const AU=window.PW&&window.PW.audio||{sfx(){},unlock(){},water(){},configure(){},stats:{sfx:{}}};
 let rawDt=0,W=640,H=360,dpr=1,last=0,elapsed=0,fps=0,frames=0,fpsTime=0;
@@ -77,9 +74,7 @@ const iso=(x,y)=>({x:(x-y)*32,y:(x+y)*16});
 const hash=(x,y)=>{let n=(x*374761393+y*668265263+SEED*1442695041)|0;n=(n^(n>>>13))*1274126177;return (n^(n>>>16))>>>0;};
 function randGen(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
 
-// =========================================================================
-// 2. ITEMS & P06 FISHING LOOT TABLE (3 TIERS, 9 FISH)
-// =========================================================================
+// 2. ITEMS & FISHING LOOT TABLE (3 TIERS, 9 FISH)
 const FISH_TABLE=[
   {id:'fish_minnow',name:'Silver Minnow',rarity:'common',tier:'Common',weight:20,heal:10,icon:'🐟'},
   {id:'fish_carp',name:'River Carp',rarity:'common',tier:'Common',weight:18,heal:15,icon:'🐡'},
@@ -129,8 +124,8 @@ function placeScenery(rng){
   // Expanded Central Village (4 Houses, Fences, Campfire)
   add({kind:'house',x:43,y:43,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
   add({kind:'house',x:56,y:43,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
-  add({kind:'house',x:43,y:55,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
-  add({kind:'house',x:56,y:55,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
+  add({kind:'house',x:43,y:56,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
+  add({kind:'house',x:56,y:56,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
 
   for(let k=0;k<4;k++){
     add({kind:'fence',x:46+k,y:42,still:'fence',clear:.6,col:[[0,0,10]]});
@@ -159,7 +154,7 @@ function placeScenery(rng){
 
   // Decorative Rock Clusters
   for(let i=0,n=0;i<300&&n<16;i++){
-    const x=5+rng()*(MAP-10),y=5+rng()*(MAP-10);
+    const x=4+rng()*(MAP-8),y=4+rng()*(MAP-8);
     if(clearOf(x,y,2.5)&&decor.every(d=>Math.hypot(d.x-x,d.y-y)>1.6)){
       add({kind:'rocks',x,y,still:'rock_cluster',shadow:36,clear:2,col:[[0,0,15]],flip:rng()<.5});
       n++;
@@ -184,8 +179,8 @@ function buildWorld(){
   for(let y=0;y<MAP;y++){
     for(let x=0;x<MAP;x++){
       const h=hash(x,y);
+      // Clean P5 grass base (no dark checker overlay)
       let type=h%17===0?'stone':(h%2?'grass':'grass2');
-      if(y<26&&x>16&&x<84&&h%3!==0)type='forest';
 
       const inPlaza=x>=46&&x<=54&&y>=46&&y<=54;
       const onNorthRoad=Math.abs(x-50)<=1&&y>=17&&y<=46;
@@ -233,10 +228,10 @@ function buildWorld(){
     return null;
   }
 
-  for(let i=0;i<28;i++){const p=freeInZone(6,MAP-6,8,MAP-6);if(p)resources.push({...p,kind:'tree',charges:3,max:3,respawn:0,action:1.5,collider:8});}
-  for(let i=0;i<20;i++){const p=freeInZone(6,MAP-6,10,MAP-6);if(p)resources.push({...p,kind:'rock',charges:3,max:3,respawn:0,action:2,collider:8});}
-  for(let i=0;i<20;i++){const p=freeInZone(8,MAP-8,12,MAP-8);if(p)resources.push({...p,kind:'bush',charges:2,max:2,respawn:0,action:1,collider:0});}
-  for(let i=0;i<36;i++){const p=freeInZone(5,MAP-5,6,MAP-5);if(p)decor.push({...p,kind:'tree'});}
+  for(let i=0;i<30;i++){const p=freeInZone(3,MAP-3,5,MAP-3);if(p)resources.push({...p,kind:'tree',charges:3,max:3,respawn:0,action:1.5,collider:8});}
+  for(let i=0;i<22;i++){const p=freeInZone(3,MAP-3,7,MAP-3);if(p)resources.push({...p,kind:'rock',charges:3,max:3,respawn:0,action:2,collider:8});}
+  for(let i=0;i<22;i++){const p=freeInZone(5,MAP-5,9,MAP-5);if(p)resources.push({...p,kind:'bush',charges:2,max:2,respawn:0,action:1,collider:0});}
+  for(let i=0;i<40;i++){const p=freeInZone(2,MAP-2,4,MAP-2);if(p)decor.push({...p,kind:'tree'});}
 
   const crystalSpots=[
     [44,70],[56,70],[48,76],[53,78],[38,74],[62,74],
@@ -265,9 +260,8 @@ function buildMinimapCache(){
       const t=tileGrid[y*MAP+x];
       if(onBridge(x,y))mc.fillStyle='#b45309';
       else if(t.type==='water')mc.fillStyle=waterDepth[y*MAP+x]===1?C.waterShallow:C.waterDeep;
-      else if(t.type==='dirt')mc.fillStyle='#94a3b8';
-      else if(t.type==='forest')mc.fillStyle='#1e4620';
-      else mc.fillStyle='#2f6b35';
+      else if(t.type==='dirt')mc.fillStyle='#a8774a';
+      else mc.fillStyle='#468c3c';
       mc.fillRect(x,y,1,1);
     }
   }
@@ -305,12 +299,14 @@ function poly(points,fill,stroke=C.outline,c=ctx){
   if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.stroke();}
 }
 
+// Preserves clean P5 ground & outer rim blocks (tile_block on x===MAP-1 || y===MAP-1)
 function tile(t,c=ctx,x,y){
   if(x===undefined){const p=screenPos(t.x,t.y);x=Math.round(p.x);y=Math.round(p.y);}
   const edge=t.x===MAP-1||t.y===MAP-1;
   const ok=edge?SP.still(c,'tile_block',x,y):SP.still(c,'tile_grass',x,y,{flip:(hash(t.x,t.y)&1)===1});
   if(!ok){
-    poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],t.type==='dirt'?C.dirt:t.type==='forest'?C.grassDark:C.grass,C.outline,c);
+    poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],t.type==='dirt'?C.dirt:C.grass,C.outline,c);
+    c.fillStyle=t.type==='dirt'?C.dirtDark:C.grassLight;c.fillRect(x-16,y-4,3,2);
     return;
   }
   if(t.type==='dirt'){
@@ -318,16 +314,10 @@ function tile(t,c=ctx,x,y){
     poly([[x,y-15],[x+30,y],[x,y+15],[x-30,y]],C.dirt,null,c);
     c.restore();
     c.fillStyle=C.dirtDark;c.fillRect(x-1,y+8,3,2);
-  }else if(t.type==='forest'){
-    c.save();c.globalAlpha=.28;
-    poly([[x,y-15],[x+30,y],[x,y+15],[x-30,y]],'#14331c',null,c);
-    c.restore();
   }
 }
 
-// =========================================================================
-// 3. PROCEDURAL WATER SHADER (AUTO SHORELINE FOAM #5ec8e5 vs DEEP #247ba0)
-// =========================================================================
+// 3. PROCEDURAL WATER SHADER (SHORELINE #5ec8e5 vs DEEP #247ba0 + RIPPLES)
 let ground=null,waterFr=null;
 function buildGround(){
   const s0=dpr,ox=-MAP*32-50,oy=-40,w=MAP*64+100,h=MAP*32+130;
@@ -408,9 +398,7 @@ function drawBridges(){
   }
 }
 
-// =========================================================================
-// 4. ENTITY & SPRITE RENDERING (P5 ATLAS PRESERVED)
-// =========================================================================
+// 4. ENTITY & SPRITE RENDERING (P3/P5 ATLAS PRESERVED)
 function pixel(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
 function spriteTree(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),base=Math.round(p.y);if(depleted){pixel(cx-5,base-10,5,8,C.wood);pixel(cx,base-10,5,8,C.woodDark);pixel(cx-5,base-12,10,2,C.dirt);return;}
   pixel(cx-3,base-28,3,26,C.wood);pixel(cx,base-28,3,26,C.woodDark);
@@ -493,17 +481,8 @@ function drawStruct(s){
   SP.still(ctx,s.still,p.x,p.y,{flip:s.flip,scale:s.scale||1});
 }
 
-// =========================================================================
-// 5. P06 FISHING SYSTEM (CAST Bezier -> WAIT 2-5s -> BITE ! -> CATCH 1.8s)
-// =========================================================================
-const fishing={
-  state:'IDLE',
-  timer:0,
-  waitDur:0,
-  catchWindow:1.8,
-  castProg:0,
-  target:{x:0,y:0}
-};
+// 5. FISHING SYSTEM (CAST Bezier -> WAIT 2-5s -> BITE ! -> CATCH 1.8s)
+const fishing={state:'IDLE',timer:0,waitDur:0,catchWindow:1.8,castProg:0,target:{x:0,y:0}};
 
 function getFacingWaterTile(){
   const dirMap={down:[1,1],up:[-1,-1],left:[-1,1],right:[1,-1]};
@@ -511,57 +490,36 @@ function getFacingWaterTile(){
   for(let d=1.2;d<=2.6;d+=0.7){
     const tx=Math.round(player.x+dx*d*0.7);
     const ty=Math.round(player.y+dy*d*0.7);
-    if(tx>=0&&ty>=0&&tx<MAP&&ty<MAP&&inWater(tx,ty)){
-      return{x:tx,y:ty};
-    }
+    if(tx>=0&&ty>=0&&tx<MAP&&ty<MAP&&inWater(tx,ty))return{x:tx,y:ty};
   }
   return null;
 }
 
-function canStartFishing(){
-  return game.progress.tools.rod&&getFacingWaterTile()!==null;
-}
+const canStartFishing=()=>game.progress.tools.rod&&getFacingWaterTile()!==null;
 
 function startFishing(){
   const wt=getFacingWaterTile();
-  if(!wt){
-    toast('Face the river or lake shoreline with your Fishing Rod!',2400,true);
-    AU.sfx('error');
-    return false;
-  }
-  fishing.state='CAST';
-  fishing.castProg=0;
-  fishing.timer=0;
-  fishing.waitDur=2.0+Math.random()*3.0;
-  fishing.target=wt;
-  AU.sfx('step');
-  return true;
+  if(!wt){toast('Face the river or lake shoreline with your Fishing Rod!',2400,true);AU.sfx('error');return false;}
+  fishing.state='CAST';fishing.castProg=0;fishing.timer=0;
+  fishing.waitDur=2.0+Math.random()*3.0;fishing.target=wt;
+  AU.sfx('step');return true;
 }
 
 function cancelFishing(msg){
-  fishing.state='IDLE';
-  fishing.timer=0;
-  fishing.castProg=0;
-  $('act').classList.remove('bite');
-  $('act').textContent='ACT';
+  fishing.state='IDLE';fishing.timer=0;fishing.castProg=0;
+  $('act').classList.remove('bite');$('act').textContent='ACT';
   if(msg){toast(msg,2200,true);AU.sfx('error');}
 }
 
 function rollFish(){
   const total=FISH_TABLE.reduce((a,b)=>a+b.weight,0);
   let r=Math.random()*total;
-  for(const f of FISH_TABLE){
-    r-=f.weight;
-    if(r<=0)return f;
-  }
+  for(const f of FISH_TABLE){r-=f.weight;if(r<=0)return f;}
   return FISH_TABLE[0];
 }
 
 function handleFishingInput(){
-  if(fishing.state==='CAST'||fishing.state==='WAIT'){
-    cancelFishing('Pulled in too early!');
-    return;
-  }
+  if(fishing.state==='CAST'||fishing.state==='WAIT'){cancelFishing('Pulled in too early!');return;}
   if(fishing.state==='BITE'){
     const fish=rollFish();
     player.inventory[fish.id]=(player.inventory[fish.id]||0)+1;
@@ -570,16 +528,11 @@ function handleFishingInput(){
       if(empty!==-1)player.hotbar[empty]=fish.id;
     }
     game.stats.fishCaught=(game.stats.fishCaught||0)+1;
-    if(fish.rarity==='rare'||fish.rarity==='legendary'){
-      game.stats.rareFishCaught=(game.stats.rareFishCaught||0)+1;
-    }
+    if(fish.rarity==='rare'||fish.rarity==='legendary')game.stats.rareFishCaught=(game.stats.rareFishCaught||0)+1;
     fx.push({x:fishing.target.x,y:fishing.target.y,t:0,big:fish.rarity!=='common'});
     AU.sfx(fish.rarity==='legendary'?'quest':'pickup');
     toast(`Caught [${fish.tier}] ${fish.icon} ${fish.name}!`,2800);
-    game.changed=true;
-    cancelFishing(null);
-    refreshBag();
-    autosave();
+    game.changed=true;cancelFishing(null);refreshBag();autosave();
   }
 }
 
@@ -587,77 +540,51 @@ function updateFishing(dt){
   if(fishing.state==='IDLE')return;
   if(fishing.state==='CAST'){
     fishing.castProg+=dt*2.8;
-    if(fishing.castProg>=1){
-      fishing.castProg=1;
-      fishing.state='WAIT';
-      fishing.timer=0;
-    }
+    if(fishing.castProg>=1){fishing.castProg=1;fishing.state='WAIT';fishing.timer=0;}
   }else if(fishing.state==='WAIT'){
     fishing.timer+=dt;
     if(fishing.timer>=fishing.waitDur){
-      fishing.state='BITE';
-      fishing.timer=0;
-      AU.sfx('shrine');
-      $('act').classList.add('bite');
-      $('act').textContent='PULL!';
+      fishing.state='BITE';fishing.timer=0;AU.sfx('shrine');
+      $('act').classList.add('bite');$('act').textContent='PULL!';
     }
   }else if(fishing.state==='BITE'){
     fishing.timer+=dt;
-    if(fishing.timer>=fishing.catchWindow){
-      cancelFishing('The fish escaped! (1.8s window)');
-    }
+    if(fishing.timer>=fishing.catchWindow)cancelFishing('The fish escaped! (1.8s window)');
   }
 }
 
 function drawFishing(){
   if(fishing.state==='IDLE')return;
-  const pp=screenPos(player.x,player.y);
-  const bp=screenPos(fishing.target.x,fishing.target.y);
-  const startX=pp.x+(player.face==='left'?-12:12);
-  const startY=pp.y-28;
-
-  const t=fishing.castProg;
-  const ctrlX=(startX+bp.x)*0.5;
-  const ctrlY=Math.min(startY,bp.y)-46;
+  const pp=screenPos(player.x,player.y),bp=screenPos(fishing.target.x,fishing.target.y);
+  const startX=pp.x+(player.face==='left'?-12:12),startY=pp.y-28,t=fishing.castProg;
+  const ctrlX=(startX+bp.x)*0.5,ctrlY=Math.min(startY,bp.y)-46;
   const curX=(1-t)*(1-t)*startX+2*(1-t)*t*ctrlX+t*t*bp.x;
   const curY=(1-t)*(1-t)*startY+2*(1-t)*t*ctrlY+t*t*bp.y;
 
   if(fishing.state==='WAIT'||fishing.state==='BITE'){
-    const maxR=fishing.state==='BITE'?24:14;
-    const r=((elapsed*2.5)%1)*maxR;
+    const maxR=fishing.state==='BITE'?24:14,r=((elapsed*2.5)%1)*maxR;
     ctx.save();
     ctx.strokeStyle=fishing.state==='BITE'?'rgba(251,191,36,0.95)':'rgba(240,249,255,0.7)';
     ctx.lineWidth=fishing.state==='BITE'?2.2:1.4;
-    ctx.beginPath();
-    ctx.ellipse(curX,curY,r,r*0.5,0,0,Math.PI*2);
-    ctx.stroke();
+    ctx.beginPath();ctx.ellipse(curX,curY,r,r*0.5,0,0,Math.PI*2);ctx.stroke();
     ctx.restore();
   }
 
   ctx.save();
-  ctx.strokeStyle='rgba(244,241,222,0.85)';
-  ctx.lineWidth=1.4;
-  ctx.beginPath();
-  ctx.moveTo(startX,startY);
+  ctx.strokeStyle='rgba(244,241,222,0.85)';ctx.lineWidth=1.4;
+  ctx.beginPath();ctx.moveTo(startX,startY);
   const sag=fishing.state==='BITE'?0:Math.sin(elapsed*4)*3+6;
-  ctx.quadraticCurveTo((startX+curX)*0.5,Math.max(startY,curY)+sag,curX,curY);
-  ctx.stroke();
+  ctx.quadraticCurveTo((startX+curX)*0.5,Math.max(startY,curY)+sag,curX,curY);ctx.stroke();
 
   const bobY=curY+(fishing.state==='BITE'?Math.sin(elapsed*28)*3.5:Math.sin(elapsed*4)*1.5);
-  ctx.fillStyle='#ef4444';
-  ctx.beginPath();ctx.arc(curX,bobY,4,Math.PI,0);ctx.fill();
-  ctx.fillStyle='#ffffff';
-  ctx.beginPath();ctx.arc(curX,bobY,4,0,Math.PI);ctx.fill();
+  ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(curX,bobY,4,Math.PI,0);ctx.fill();
+  ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(curX,bobY,4,0,Math.PI);ctx.fill();
 
   if(fishing.state==='BITE'){
     const ay=pp.y-58+Math.sin(elapsed*25)*3;
-    ctx.font='bold 22px ui-monospace,monospace';
-    ctx.textAlign='center';
-    ctx.lineWidth=4;ctx.strokeStyle=C.outline;
-    ctx.strokeText('!',pp.x,ay);
-    ctx.fillStyle='#fbbf24';
-    ctx.fillText('!',pp.x,ay);
-
+    ctx.font='bold 22px ui-monospace,monospace';ctx.textAlign='center';
+    ctx.lineWidth=4;ctx.strokeStyle=C.outline;ctx.strokeText('!',pp.x,ay);
+    ctx.fillStyle='#fbbf24';ctx.fillText('!',pp.x,ay);
     const pct=Math.max(0,1-fishing.timer/fishing.catchWindow);
     ctx.fillStyle='#0f172a';ctx.fillRect(pp.x-22,ay+5,44,6);
     ctx.fillStyle=pct>0.35?'#22c55e':'#ef4444';ctx.fillRect(pp.x-21,ay+6,42*pct,4);
@@ -666,17 +593,15 @@ function drawFishing(){
   ctx.restore();
 }
 
-// =========================================================================
 // 6. MAIN RENDER & MINIMAP
-// =========================================================================
 function updateDeer(dt){
   for(const d of deer){
     d.timer-=dt;
     if(d.state==='idle'){
       if(d.timer<=0){
         const r=d.rng,a=r()*6.283,m=1+r()*3.0;
-        d.tx=Math.max(4,Math.min(MAP-4,d.hx+Math.cos(a)*m));
-        d.ty=Math.max(4,Math.min(MAP-4,d.hy+Math.sin(a)*m));
+        d.tx=Math.max(2,Math.min(MAP-3,d.hx+Math.cos(a)*m));
+        d.ty=Math.max(2,Math.min(MAP-3,d.hy+Math.sin(a)*m));
         d.state='walk';d.timer=8;
       }
     }else{
@@ -710,29 +635,23 @@ function drawMinimap(){
   mc.clearRect(0,0,MAP,MAP);
   mc.drawImage(minimapCache,0,0);
 
-  mc.fillStyle='#fbbf24';
-  mc.fillRect(48,11,5,5);
-
-  mc.fillStyle='#22c55e';
-  mc.fillRect(Math.round(npc.x)-1,Math.round(npc.y)-1,3,3);
-  mc.fillStyle='#38bdf8';
-  mc.fillRect(Math.round(anglerNpc.x)-1,Math.round(anglerNpc.y)-1,3,3);
+  mc.fillStyle='#fbbf24';mc.fillRect(48,11,5,5);
+  mc.fillStyle='#22c55e';mc.fillRect(Math.round(npc.x)-1,Math.round(npc.y)-1,3,3);
+  mc.fillStyle='#38bdf8';mc.fillRect(Math.round(anglerNpc.x)-1,Math.round(anglerNpc.y)-1,3,3);
 
   const px=Math.round(player.x),py=Math.round(player.y);
-  mc.fillStyle='#ffffff';
-  mc.fillRect(px-2,py-2,5,5);
-  mc.fillStyle='#ef4444';
-  mc.fillRect(px-1,py-1,3,3);
+  mc.fillStyle='#ffffff';mc.fillRect(px-2,py-2,5,5);
+  mc.fillStyle='#ef4444';mc.fillRect(px-1,py-1,3,3);
 }
 
 function getZoneLabel(x,y){
   if(y<23&&x>=40&&x<=60)return 'World Tree & Shrine';
-  if(y<27)return 'Northern Sacred Woods';
+  if(y<27)return 'Northern Woods';
   if(x>=38&&x<=62&&y>=38&&y<=60)return 'Central Village';
-  if(x<34&&y>=42&&y<=66)return 'Western Mirror Lake';
-  if(x>66&&y>=39&&y<=65)return 'Eastern Sunburst Lake';
-  if(y>66)return 'Southern Crystal Bank';
-  return 'Emerald Frontier';
+  if(x<34&&y>=42&&y<=66)return 'Western Lake';
+  if(x>66&&y>=39&&y<=65)return 'Eastern Lake';
+  if(y>66)return 'Crystal Bank';
+  return 'Starter Valley';
 }
 
 function draw(){
@@ -773,9 +692,7 @@ function draw(){
   drawMinimap();
 }
 
-// =========================================================================
 // 7. INPUT, HOTBAR, QUESTS & CAMPFIRE CRAFTING
-// =========================================================================
 const keys=new Set();let touchVec={x:0,y:0};
 addEventListener('keydown',e=>{
   const k=e.key.toLowerCase(),tag=e.target&&e.target.tagName;
@@ -792,7 +709,7 @@ addEventListener('keydown',e=>{
   if(['arrowup','arrowdown','arrowleft','arrowright',' ','tab'].includes(k))e.preventDefault();
   keys.add(k);
   if(!e.repeat){
-    if(k>='1'&&k<='8'){selectSlot(parseInt(k,10)-1);}
+    if(k>='1'&&k<='8')selectSlot(parseInt(k,10)-1);
     if(k==='e'||k===' ')interact();
     if(k==='i'||k==='tab')toggleBag();
     if(k==='q')toggleQuestModal();
@@ -823,10 +740,7 @@ function promptText(){
   if(fishing.state==='BITE')return 'FISH ON! Pull now!';
   if(fishing.state!=='IDLE')return 'Fishing… (move to cancel)';
   const t=player.target;
-  if(!t){
-    if(canStartFishing())return 'Cast Fishing Rod';
-    return '';
-  }
+  if(!t)return canStartFishing()?'Cast Fishing Rod':'';
   if(t.promptFn)return t.promptFn();
   if(t.prompt)return t.prompt;
   if(t===npc||t===anglerNpc)return 'Talk to '+t.name;
@@ -862,10 +776,7 @@ function interact(){
     player.action={target:t,time:0,total:t.action*toolMult(t.kind),label:VERB[t.kind]||'Working…',tick:-1,anim,flip};
     return;
   }
-
-  if(canStartFishing()){
-    startFishing();
-  }
+  if(canStartFishing())startFishing();
 }
 
 function completeAction(a){
@@ -929,7 +840,7 @@ function simulate(dt){
       player.sprint=!!keys.has('shift');
       const speed=105*(player.sprint?1.6:1)*(player.tonic>0?1.3:1),sx=v.x*speed*dt,sy=v.y*.5*speed*dt;
       let nx=player.x+(sx/32+sy/16)/2,ny=player.y+(sy/16-sx/32)/2;
-      nx=Math.max(2.5,Math.min(MAP-3.5,nx));ny=Math.max(2.5,Math.min(MAP-3.5,ny));
+      nx=Math.max(0.7,Math.min(MAP-1.7,nx));ny=Math.max(0.7,Math.min(MAP-1.7,ny));
       if(blockedAt(nx,ny)){
         if(!blockedAt(nx,player.y))ny=player.y;
         else if(!blockedAt(player.x,ny))nx=player.x;
@@ -953,9 +864,7 @@ function simulate(dt){
   $('progress').style.width=a?Math.min(100,a.time/a.total*100)+'%':'0%';
 }
 
-// =========================================================================
-// 8. HOTBAR, BAG & QUEST SYSTEM (P04 + P06 FISHING & SHRINE OFFERING)
-// =========================================================================
+// 8. HOTBAR, BAG & QUEST SYSTEM
 let bagOpen=false,questOpen=false;
 function toggleBag(){
   if(!game.started||menuOpen||craftOpen)return;
@@ -967,10 +876,7 @@ function toggleQuestModal(){
   AU.sfx('ui');questOpen=!questOpen;bagOpen=false;$('inventory').style.display='none';
   $('questModal').hidden=!questOpen;if(questOpen)renderQuestModal();
 }
-function selectSlot(i){
-  player.slot=i;
-  renderHotbar();
-}
+function selectSlot(i){player.slot=i;renderHotbar();}
 
 function eatItem(id){
   const m=ITEM_META[id];
@@ -978,18 +884,14 @@ function eatItem(id){
   player.inventory[id]--;
   if(player.inventory[id]<=0)delete player.inventory[id];
   player.tonic=Math.max(player.tonic,m.heal);
-  AU.sfx('tonic');
-  toast(`Ate ${m.name}! Speed boost for ${m.heal}s`);
-  game.changed=true;
-  refreshBag();
+  AU.sfx('tonic');toast(`Ate ${m.name}! Speed boost for ${m.heal}s`);
+  game.changed=true;refreshBag();
 }
 
 function renderHotbar(){
   const hb=$('hotbar');
   if(!hb)return;
-  if(game.progress.tools.rod&&!player.hotbar.includes('fishing_rod')){
-    player.hotbar[0]='fishing_rod';
-  }
+  if(game.progress.tools.rod&&!player.hotbar.includes('fishing_rod'))player.hotbar[0]='fishing_rod';
   hb.innerHTML=player.hotbar.map((id,idx)=>{
     const m=id?ITEM_META[id]:null;
     const cnt=id?(id==='fishing_rod'?(game.progress.tools.rod?1:0):(player.inventory[id]||0)):0;
@@ -1001,18 +903,13 @@ function renderHotbar(){
       const u=m.still&&AS.still(m.still)?AS.url(m.still):'';
       inner=u?`<img src="${u}" alt="">`:`<span class="hemoji">${m.icon||'📦'}</span>`;
     }
-    return `<div class="hslot ${rCls} ${sCls}" data-slot="${idx}" title="${active?m.name:'Empty'}">
-      <span class="hk">${idx+1}</span>
-      ${inner}
-      <span class="hc">${active&&!m.tool?cnt:''}</span>
-    </div>`;
+    return `<div class="hslot ${rCls} ${sCls}" data-slot="${idx}" title="${active?m.name:'Empty'}"><span class="hk">${idx+1}</span>${inner}<span class="hc">${active&&!m.tool?cnt:''}</span></div>`;
   }).join('');
 }
 $('hotbar').addEventListener('click',e=>{
   const s=e.target.closest('[data-slot]');
   if(s){
-    const idx=parseInt(s.dataset.slot,10);
-    selectSlot(idx);
+    const idx=parseInt(s.dataset.slot,10);selectSlot(idx);
     const id=player.hotbar[idx];
     if(id&&ITEM_META[id]?.heal&&player.inventory[id]>0)eatItem(id);
   }
@@ -1023,12 +920,7 @@ function refreshBag(){
   $('items').innerHTML=entries.length?entries.map(([k,v])=>{
     const m=ITEM_META[k]||{name:k,rarity:'common',icon:'📦'};
     const u=m.still&&AS.still(m.still)?AS.url(m.still):'';
-    return `<div class="item r-${m.rarity}">
-      ${u?`<img src="${u}" alt="">`:`<span class="iem">${m.icon}</span>`}
-      <span>${m.name}</span>
-      <b>×${v}</b>
-      ${m.heal?`<button type="button" data-eat="${k}">Eat</button>`:''}
-    </div>`;
+    return `<div class="item r-${m.rarity}">${u?`<img src="${u}" alt="">`:`<span class="iem">${m.icon}</span>`}<span>${m.name}</span><b>×${v}</b>${m.heal?`<button type="button" data-eat="${k}">Eat</button>`:''}</div>`;
   }).join(''):'<p class="note">(Bag is empty)</p>';
 
   const tl=[
@@ -1039,14 +931,10 @@ function refreshBag(){
   ].filter(Boolean);
   if(tl.length)$('items').insertAdjacentHTML('beforeend',`<div class="item" style="color:#9fd88a"><span>Tools &amp; Blessings: ${tl.join(' · ')}</span></div>`);
 
-  renderHotbar();
-  updateQuestHud();
+  renderHotbar();updateQuestHud();
   if($('craft')&&!$('craft').hidden)renderCraft();
 }
-$('items').addEventListener('click',e=>{
-  const b=e.target.closest('[data-eat]');
-  if(b)eatItem(b.dataset.eat);
-});
+$('items').addEventListener('click',e=>{const b=e.target.closest('[data-eat]');if(b)eatItem(b.dataset.eat);});
 
 let toastTimer;
 function toast(s,ms=1800,err=false){
@@ -1074,9 +962,7 @@ const newProgress=()=>({quest:0,tools:{axe:false,pick:false,rod:false},blessed:f
 const have=k=>player.inventory[k]||0;
 function countRareFish(){
   let c=0;
-  for(const f of FISH_TABLE){
-    if(f.rarity==='rare'||f.rarity==='legendary')c+=have(f.id);
-  }
+  for(const f of FISH_TABLE)if(f.rarity==='rare'||f.rarity==='legendary')c+=have(f.id);
   return c;
 }
 
@@ -1105,8 +991,7 @@ function getQuestStages(){
 function updateQuestHud(){
   const e=$('quest');if(!e)return;
   if(!game.started){e.hidden=true;return;}
-  const stages=getQuestStages();
-  const cur=stages.find(s=>s.id===game.progress.quest);
+  const stages=getQuestStages(),cur=stages.find(s=>s.id===game.progress.quest);
   const buff=player.tonic>0?`<div class="q-obj"><span>Speed Buff</span><span class="q-cnt done">${Math.ceil(player.tonic)}s</span></div>`:'';
   if(!cur){
     e.hidden=false;
@@ -1119,11 +1004,9 @@ function updateQuestHud(){
 }
 
 function renderQuestModal(){
-  const list=$('questList');
-  const stages=getQuestStages();
+  const list=$('questList'),stages=getQuestStages();
   list.innerHTML=stages.map(s=>{
-    const done=game.progress.quest>s.id;
-    const active=game.progress.quest===s.id;
+    const done=game.progress.quest>s.id,active=game.progress.quest===s.id;
     return `<div class="item ${active?'r-rare':done?'':'r-legendary'}" style="flex-direction:column;align-items:flex-start">
       <div style="font-weight:bold;color:${done?'#6bb552':active?'#38bdf8':'#f4f1de'}">${done?'✅':active?'📍':'🔒'} ${s.title}</div>
       ${s.objs.map(o=>`<div style="font-size:11px;color:#cbd5e1;margin-top:3px">• ${o.label}: <b>${done?o.max:o.cur}/${o.max}</b></div>`).join('')}
@@ -1212,10 +1095,7 @@ function shrineUse(sh){
     }
     return;
   }
-  if(q>=3){
-    fx.push({x:sh.x,y:sh.y-1.2,t:0});AU.sfx('shrine');
-    toast('Warm golden light radiates from the World Tree.',3000);return;
-  }
+  if(q>=3){fx.push({x:sh.x,y:sh.y-1.2,t:0});AU.sfx('shrine');toast('Warm golden light radiates from the World Tree.',3000);return;}
   toast(sh.lines[sh.idx%sh.lines.length],3500);sh.idx++;fx.push({x:sh.x,y:sh.y-1.2,t:0});AU.sfx('shrine');
 }
 
@@ -1230,9 +1110,7 @@ const owned=r=>r.once&&game.progress.tools[r.id];
 const canCraft=r=>!owned(r)&&hasItems(r.cost);
 
 function openCraft(){
-  if(game.progress.quest<2){
-    toast('Elder Moss knows how to use this campfire. Talk to him first.',3500,true);AU.sfx('error');return;
-  }
+  if(game.progress.quest<2){toast('Elder Moss knows how to use this campfire. Talk to him first.',3500,true);AU.sfx('error');return;}
   craftOpen=true;keys.clear();touchVec={x:0,y:0};player.walk=0;$('craft').hidden=false;renderCraft();AU.sfx('ui');
 }
 function closeCraft(){craftOpen=false;$('craft').hidden=true;AU.sfx('ui');}
@@ -1253,7 +1131,6 @@ function craft(id){
 }
 $('recipes').addEventListener('click',e=>{const b=e.target.closest('[data-craft]');if(b)craft(b.dataset.craft);});
 $('craftClose').addEventListener('click',closeCraft);
-$('bagBtnTop').addEventListener('click',toggleBag);
 $('bagCloseBtn').addEventListener('click',toggleBag);
 $('questBtn').addEventListener('click',toggleQuestModal);
 $('questCloseBtn').addEventListener('click',toggleQuestModal);
@@ -1262,7 +1139,7 @@ $('quest').addEventListener('click',toggleQuestModal);
 const isCoarse=matchMedia('(pointer:coarse)').matches;
 const stick=$('stick'),knob=$('knob');let stickPointer=null;
 function setStick(e){
-  const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=36,l=Math.hypot(dx,dy),s=l>max?max/l:1;
+  const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=34,l=Math.hypot(dx,dy),s=l>max?max/l:1;
   touchVec={x:dx*s/max,y:dy*s/max};knob.style.left=`calc(50% + ${dx*s}px)`;knob.style.top=`calc(50% + ${dy*s}px)`;
 }
 stick.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);setStick(e);});
@@ -1273,9 +1150,7 @@ $('act').addEventListener('pointerdown',e=>{e.preventDefault();interact();});
 $('bag').addEventListener('pointerdown',e=>{e.preventDefault();toggleBag();});
 let lastTap=0;canvas.addEventListener('pointerdown',e=>{if(!isCoarse)return;const now=Date.now();if(now-lastTap<280)interact();lastTap=now;});
 
-// =========================================================================
 // 9. SAVE / LOAD SYSTEM (BACKWARD COMPATIBLE WITH P04/P05 CHECKSUM SAVES)
-// =========================================================================
 const SAVE_FORMAT='pixel-world-save',SAVE_VERSION=4,MIN_VERSION=2,AUTOSAVE_KEY='pixelworld.autosave',SETTINGS_KEY='pixelworld.settings';
 const RESPAWN={tree:30,rock:40,bush:20,crystal:60};
 const SHIRTS=[{name:'Blue',main:C.cloth,dark:C.clothDark},{name:'Green',main:C.grass,dark:C.grassDark},{name:'Gray',main:C.stone,dark:C.stoneDark},{name:'Sand',main:C.dirt,dark:C.dirtDark}];
@@ -1284,7 +1159,7 @@ const NAME_MAX=16,MAX_STACK=999999,MAX_OFFLINE=7*86400,MAX_FILE_BYTES=1e6;
 const newStats=()=>({playSeconds:0,gathered:{wood:0,stone:0,berries:0,crystal:0},fishCaught:0,rareFishCaught:0});
 const game={started:false,profile:{name:'Traveler',shirt:0},stats:newStats(),progress:newProgress(),fileSavedAt:0,changed:false,storageOk:true,settings:{autosave:true,music:true,sfx:true,volume:.6}};
 let menuOpen=false;
-function paused(){return !game.started||menuOpen||craftOpen||bagOpen||questOpen;}
+const paused=()=>!game.started||menuOpen||craftOpen||bagOpen||questOpen;
 
 function blockedAt(x,y){
   if(inWater(x,y))return true;
@@ -1307,18 +1182,8 @@ function snapshot(){
     profile:{name:game.profile.name,shirt:game.profile.shirt},
     player:{x:round2(player.x),y:round2(player.y),face:player.face},
     inventory:inv,
-    stats:{
-      playSeconds:Math.floor(game.stats.playSeconds),
-      gathered:{...game.stats.gathered},
-      fishCaught:game.stats.fishCaught||0,
-      rareFishCaught:game.stats.rareFishCaught||0
-    },
-    progress:{
-      quest:game.progress.quest,
-      tools:{...game.progress.tools},
-      blessed:game.progress.blessed,
-      crafted:game.progress.crafted
-    },
+    stats:{playSeconds:Math.floor(game.stats.playSeconds),gathered:{...game.stats.gathered},fishCaught:game.stats.fishCaught||0,rareFishCaught:game.stats.rareFishCaught||0},
+    progress:{quest:game.progress.quest,tools:{...game.progress.tools},blessed:game.progress.blessed,crafted:game.progress.crafted},
     world:{seed:SEED,mapSize:MAP,resources:resources.map(r=>({kind:r.kind,charges:r.charges,respawn:round2(Math.max(0,r.respawn))}))}
   };
 }
@@ -1357,27 +1222,17 @@ function sanitize(d){
     }
   }
   const isLegacyMap=!w.mapSize||w.mapSize<50;
-  const px=isLegacyMap?SPAWN.x:clampNum(p.x,2.5,MAP-3.5,SPAWN.x);
-  const py=isLegacyMap?SPAWN.y:clampNum(p.y,2.5,MAP-3.5,SPAWN.y);
+  const px=isLegacyMap?SPAWN.x:clampNum(p.x,0.7,MAP-1.7,SPAWN.x);
+  const py=isLegacyMap?SPAWN.y:clampNum(p.y,0.7,MAP-1.7,SPAWN.y);
 
   return{
     savedAt:clampNum(d.savedAt,0,Date.now(),Date.now()),
     profile:{name:cleanName(pr.name),shirt:Number.isInteger(pr.shirt)&&pr.shirt>=0&&pr.shirt<SHIRTS.length?pr.shirt:0},
     player:{x:px,y:py,face:FACES.includes(p.face)?p.face:'down'},
     inventory,
-    stats:{
-      playSeconds:clampInt(st.playSeconds,0,1e9,0),
-      gathered,
-      fishCaught:clampInt(st.fishCaught,0,1e9,0),
-      rareFishCaught:clampInt(st.rareFishCaught,0,1e9,0)
-    },
+    stats:{playSeconds:clampInt(st.playSeconds,0,1e9,0),gathered,fishCaught:clampInt(st.fishCaught,0,1e9,0),rareFishCaught:clampInt(st.rareFishCaught,0,1e9,0)},
     resources:res,
-    progress:{
-      quest:clampInt(pg.quest,0,6,0),
-      tools:{axe:tl.axe===true,pick:tl.pick===true,rod:tl.rod===true},
-      blessed:pg.blessed===true,
-      crafted:clampInt(pg.crafted,0,1e6,0)
-    }
+    progress:{quest:clampInt(pg.quest,0,6,0),tools:{axe:tl.axe===true,pick:tl.pick===true,rod:tl.rod===true},blessed:pg.blessed===true,crafted:clampInt(pg.crafted,0,1e6,0)}
   };
 }
 
