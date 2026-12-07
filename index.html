@@ -30,6 +30,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 #quest .q-obj{display:flex;justify-content:space-between;gap:6px;font-size:10px;margin-top:2px}
 #quest .q-cnt{color:var(--rare);font-weight:bold}
 #quest .q-cnt.done{color:var(--green)}
+#hpWrap{margin-top:4px;display:flex;align-items:center;gap:6px}
+#hpBar{flex:1;height:7px;background:#0f172a;border:1px solid #334155;border-radius:4px;overflow:hidden}
+#hpFill{height:100%;width:100%;background:linear-gradient(90deg,#ef4444,#22c55e);transition:width .18s}
+#hpText{font-size:9px;font-weight:bold;color:#86efac;white-space:nowrap}
 
 /* Top-Right: Cached OffscreenCanvas Minimap & Action Buttons */
 #topRight{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
@@ -131,7 +135,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 <canvas id="game"></canvas>
 <div id="hud">
   <div id="topLeft">
-    <div id="debug">PIXEL WORLD P07 · LOADING…</div>
+    <div id="debug">
+      <div id="debugText">PIXEL WORLD P08 · LOADING…</div>
+      <div id="hpWrap"><div id="hpBar"><div id="hpFill"></div></div><span id="hpText">HP 100/100</span></div>
+    </div>
     <div id="quest" hidden title="Tap to open Quest Log"></div>
   </div>
 
@@ -207,7 +214,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
   </div></div>
 
   <div id="title" class="overlay"><div class="panel">
-    <h2>PIXEL WORLD</h2><div class="sub">Static web edition · P07</div>
+    <h2>PIXEL WORLD</h2><div class="sub">Static web edition · P08</div>
     <div id="titleMain">
       <button id="btnContinue" class="primary" type="button" hidden>Continue</button>
       <div id="continueInfo" class="note" hidden></div>
@@ -233,6 +240,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 <script src="js/sprites.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/bot.js"></script>
+<script src="js/dungeon.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
