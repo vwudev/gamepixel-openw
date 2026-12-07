@@ -408,6 +408,54 @@
    "logical": "150.0x150.0 per frame @30.0fps",
    "status": "ok",
    "notes": "Source WebM is opaque yuv420p on pure black; alpha generated here, not recovered from the video. Real decoded frames only; no frame is duplicated or synthesised."
+  },
+  {
+   "id": "player_walk_down",
+   "kind": "animation",
+   "purpose": "Walk, FRONT view (facing camera) - used for facing DOWN",
+   "output": "sheets/player_walk_down.webp",
+   "source": "master/characters/CHR_001_PLAYER_P05/5829_spritesheet.webp",
+   "steps": "slice 10 cols grid 284x632 x120 > frames 64..92 step 2 > union crop 254x609 > uniform resize x0.2088 (Lanczos, body height normalised to P04 idle) > repack 15 cols",
+   "size_px": "795x127 (15 frames of 53x127)",
+   "logical": "26.5x63.5 per frame",
+   "status": "ok",
+   "notes": "loop seam: source frames 64..93 step 2 (15 frames), seam diff 4.7"
+  },
+  {
+   "id": "player_walk_up",
+   "kind": "animation",
+   "purpose": "Walk, BACK view - used for facing UP",
+   "output": "sheets/player_walk_up.webp",
+   "source": "master/characters/CHR_001_PLAYER_P05/5828_spritesheet.webp",
+   "steps": "slice 10 cols grid 272x620 x120 > frames 51..77 step 2 > union crop 256x600 > uniform resize x0.2101 (Lanczos, body height normalised to P04 idle) > repack 14 cols",
+   "size_px": "756x126 (14 frames of 54x126)",
+   "logical": "27.0x63.0 per frame",
+   "status": "ok",
+   "notes": "loop seam: source frames 51..78 step 2 (14 frames), seam diff 2.2"
+  },
+  {
+   "id": "player_chop",
+   "kind": "animation",
+   "purpose": "Chop tree, pre-impact wind-up (one-shot, faces right)",
+   "output": "sheets/player_chop.webp",
+   "source": "master/characters/CHR_001_PLAYER_P05/player_chop_preimpact_spritesheet.png",
+   "steps": "slice 5 cols grid 390x540 x15 > frames 0..14 > union crop 390x524 > uniform resize x0.2410 (Lanczos, body height normalised to P04 idle) > repack 15 cols",
+   "size_px": "1410x126 (15 frames of 94x126)",
+   "logical": "47.0x63.0 per frame",
+   "status": "ok",
+   "notes": "one-shot, every source frame kept"
+  },
+  {
+   "id": "player_mine",
+   "kind": "animation",
+   "purpose": "Mine rock/ore, pre-impact wind-up (one-shot, faces right)",
+   "output": "sheets/player_mine.webp",
+   "source": "master/characters/CHR_001_PLAYER_P05/player_mine_preimpact_spritesheet.png",
+   "steps": "slice 5 cols grid 350x560 x16 > frames 0..15 > union crop 326x530 > uniform resize x0.2630 (Lanczos, body height normalised to P04 idle) > repack 16 cols",
+   "size_px": "1376x139 (16 frames of 86x139)",
+   "logical": "43.0x69.5 per frame",
+   "status": "ok",
+   "notes": "one-shot, every source frame kept"
   }
  ],
  "not_wired": [
