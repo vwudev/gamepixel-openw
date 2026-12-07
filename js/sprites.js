@@ -4,8 +4,14 @@
 const PW=window.PW,A=PW.assets;
 const S=PW.sprites={};
 // Draw a still anchored at its ground point (x,y in logical px). Returns false if the asset is unavailable.
+// Cached tinted copies ('dim' / 'grey') used for depleted resources. Replaces ctx.filter (slow, unsupported on older Safari).
+const VAR={};
+S.variant=function(id,kind){const key=id+':'+kind;if(VAR[key])return VAR[key];const s=A.still(id);if(!s)return null;
+  const c=document.createElement('canvas');c.width=s.im.naturalWidth;c.height=s.im.naturalHeight;const g=c.getContext('2d');g.drawImage(s.im,0,0);g.globalCompositeOperation='source-atop';
+  g.fillStyle=kind==='dim'?'rgba(8,12,16,.22)':'rgba(88,96,92,.62)';g.fillRect(0,0,c.width,c.height);return VAR[key]={e:s.e,im:c};};
 S.still=function(ctx,id,x,y,o){
-  const s=A.still(id);if(!s)return false;o=o||{};const e=s.e,k=(o.scale||1)/e.scale,w=e.w*k,h=e.h*k;
+  o=o||{};const s=(o.variant&&S.variant(id,o.variant))||A.still(id);if(!s)return false;const e=s.e,k=(o.scale||1)/e.scale,w=e.w*k,h=e.h*k;
+  if(!o.flip&&o.alpha==null&&!o.filter){ctx.drawImage(s.im,Math.round(x)-e.ax*k,Math.round(y)-e.ay*k,w,h);return true;} // fast path: no save/restore
   const f=o.flip?-1:1;
   ctx.save();if(o.alpha!=null)ctx.globalAlpha=o.alpha;if(o.filter&&'filter' in ctx)ctx.filter=o.filter;
   ctx.translate(Math.round(x),Math.round(y));if(f<0)ctx.scale(-1,1);

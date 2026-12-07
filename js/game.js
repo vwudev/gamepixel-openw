@@ -6,8 +6,15 @@ const PW=window.PW,SP=PW.sprites,AS=PW.assets;
 const $=id=>document.getElementById(id);
 const C={outline:'#1a1c2c',grassLight:'#5fa84a',grass:'#468c3c',grassDark:'#2f6b35',dirt:'#a8774a',dirtDark:'#7a5232',stone:'#9aa0a8',stoneDark:'#686e7a',wood:'#8a5a34',woodDark:'#5c3a22',leaf:'#6bb552',leafDark:'#34763a',skin:'#e8b98a',cloth:'#3b6fc4',clothDark:'#27478a',cream:'#f4f1de'};
 const TILE_W=64,TILE_H=32,MAP=24,SEED=1337;
-let W=640,H=360,dpr=1,last=0,elapsed=0,fps=0,frames=0,fpsTime=0;
-function resize(){const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.floor(innerWidth*d);canvas.height=Math.floor(innerHeight*d);canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(d,0,0,d,0,0);W=innerWidth;H=innerHeight;dpr=d;}
+// P4 river: a 2-cell water band across the whole map (cells y=18,19) with one wooden bridge. The band is blocked
+// everywhere except the bridge corridor. Scenery is kept away from the river and the bridge approaches.
+const RIVER={y0:17.5,y1:19.5},BRIDGE={x:12,y:18.5,hw:.7};
+const inRiver=(x,y)=>y>RIVER.y0&&y<RIVER.y1;
+const inWater=(x,y)=>inRiver(x,y)&&Math.abs(x-BRIDGE.x)>=BRIDGE.hw;
+const reservedAt=(x,y)=>(y>RIVER.y0-.9&&y<RIVER.y1+.9)||(Math.abs(x-BRIDGE.x)<1.8&&y>14.5&&y<22.5);
+const AU=window.PW&&window.PW.audio||{sfx(){},unlock(){},water(){},configure(){},stats:{sfx:{}}};
+let rawDt=0,W=640,H=360,dpr=1,last=0,elapsed=0,fps=0,frames=0,fpsTime=0;
+let dprCap=2;function resize(){const d=Math.min(devicePixelRatio||1,2,dprCap);canvas.width=Math.floor(innerWidth*d);canvas.height=Math.floor(innerHeight*d);canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(d,0,0,d,0,0);W=innerWidth;H=innerHeight;dpr=d;}
 addEventListener('resize',resize);resize();
 const iso=(x,y)=>({x:(x-y)*32,y:(x+y)*16});
 const hash=(x,y)=>{let n=(x*374761393+y*668265263+SEED*1442695041)|0;n=(n^(n>>>13))*1274126177;return (n^(n>>>16))>>>0;};
@@ -20,22 +27,22 @@ function randGen(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=a;t=Ma
 function cellPos(x,y){return iso(x,y);}
 // ---- P3 scenery: structures, wildlife, ambient effects. Added AFTER the P2 resource generation, using the same rng
 // stream, so resource positions (and therefore P2 save files) are unchanged.
-let structs=[],deer=[],fx=[],flies=[];
-const clearOf=(x,y,r,extra)=>{for(const o of resources)if(Math.hypot(o.x-x,o.y-y)<r)return false;for(const s of structs)if(Math.hypot(s.x-x,s.y-y)<(s.clear||2)+r-2)return false;return Math.hypot(x-12,y-12)>=3&&Math.hypot(x-14,y-14)>=3;};
+let structs=[],deer=[],fx=[],flies=[],waterTiles=[];
+const clearOf=(x,y,r,extra)=>{if(reservedAt(x,y))return false;for(const o of resources)if(Math.hypot(o.x-x,o.y-y)<r)return false;for(const s of structs)if(Math.hypot(s.x-x,s.y-y)<(s.clear||2)+r-2)return false;return Math.hypot(x-12,y-12)>=3&&Math.hypot(x-14,y-14)>=3;};
 function grid(n,r){const c=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++)c.push([i-(n-1)/2,j-(n-1)/2,r]);return c;}
 function placeScenery(rng,used){
  structs=[];deer=[];fx=[];flies=[];
  const add=s=>{structs.push(s);decor=decor.filter(d=>Math.hypot(d.x-s.x,d.y-s.y)>(s.clear||2));return s;};
- const pick=(list,r)=>{for(const [tx,ty] of list)for(let d=0;d<=4;d++)for(let i=-d;i<=d;i++)for(let j=-d;j<=d;j++){if(Math.max(Math.abs(i),Math.abs(j))!==d)continue;const x=tx+i,y=ty+j;if(x>=2&&y>=2&&x<=21&&y<=21&&Math.abs(x-y)>2&&clearOf(x,y,r))return[x,y];}return null;};
+ const pick=(list,r,ok)=>{for(const [tx,ty] of list)for(let d=0;d<=4;d++)for(let i=-d;i<=d;i++)for(let j=-d;j<=d;j++){if(Math.max(Math.abs(i),Math.abs(j))!==d)continue;const x=tx+i,y=ty+j;if(x>=2&&y>=2&&x<=21&&y<=21&&Math.abs(x-y)>2&&(!ok||ok(x,y))&&clearOf(x,y,r))return[x,y];}return null;};
  const h=pick([[7,15],[17,7],[7,7],[17,17],[6,11],[18,12]],3);
  if(h){add({kind:'house',x:h[0],y:h[1],still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
   const cx=h[0]+3,cy=h[1]+3;
   for(let k=1;k<=4;k++)if(clearOf(cx,cy-k,.6))add({kind:'fence',x:cx,y:cy-k,still:'fence',clear:.6,col:[[0,0,11]]});
   for(let k=1;k<=3;k++)if(clearOf(cx-k,cy,.6))add({kind:'fence',x:cx-k,y:cy,still:'fence',flip:true,clear:.6,col:[[0,0,11]]});
-  const f=pick([[h[0]+1.5,h[1]+4.5],[h[0]-4,h[1]+2],[h[0]+4,h[1]-4]],1.5);
-  if(f){add({kind:'campfire',x:f[0],y:f[1],clear:1.2,col:[[0,0,10]]});flies.push({x:f[0]+1,y:f[1]-1});}}
+  const f=pick([[h[0]+1.5,h[1]+4.5],[h[0]-4,h[1]+2],[h[0]+4,h[1]-4],[h[0]+3,h[1]-3]],1.5,(x,y)=>y<RIVER.y0-1.5); // campfire = crafting spot: keep it on the start bank
+  if(f){add({kind:'campfire',x:f[0],y:f[1],clear:1.2,col:[[0,0,10]],prompt:'Craft at campfire',reach:48,onUse:openCraft});flies.push({x:f[0]+1,y:f[1]-1});}}
  const sh=pick([[18,6],[6,18],[19,19],[5,5],[18,12]],3);
- if(sh){add({kind:'shrine',x:sh[0],y:sh[1],still:'shrine',shadow:44,clear:2.5,col:[[0,0,20]],prompt:'Examine shrine',reach:46,idx:0,
+ if(sh){add({kind:'shrine',x:sh[0],y:sh[1],still:'shrine',shadow:44,clear:2.5,col:[[0,0,20]],prompt:'Examine shrine',promptFn:shrinePrompt,onUse:shrineUse,reach:46,idx:0,
   lines:['The crystal hums softly. Moss has crept over the old steps.','Faint green sparks drift up from the stone, as if the shrine remembers someone.','Nothing happens yet - but the road to the World Tree Hub feels a little closer.']});flies.push({x:sh[0],y:sh[1]});}
  const an=pick([[3,3],[20,3],[3,20],[20,20]],3);
  if(an)add({kind:'ancient',x:an[0],y:an[1],still:'tree_ancient',shadow:64,clear:3,col:[[0,0,18]]});
@@ -45,26 +52,56 @@ function placeScenery(rng,used){
 }
 function buildWorld(){
  world=[];resources=[];decor=[];
- for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){const h=hash(x,y);let type=Math.abs(x-y)<=1?'dirt':(h%17===0?'stone':(h%2?'grass':'grass2'));world.push({x,y,type});}
+ for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){const h=hash(x,y);let type=Math.abs(x-y)<=1||(x===BRIDGE.x&&y>=13)?'dirt':(h%17===0?'stone':(h%2?'grass':'grass2'));if(y===18||y===19)type='water';world.push({x,y,type});}
  const rng=randGen(SEED),used=new Set(['12,12','14,14']);let counts={tree:8,rock:6,bush:6,decor:18};
- function free(){for(let i=0;i<300;i++){let x=1+Math.floor(rng()*(MAP-2)),y=1+Math.floor(rng()*(MAP-2)),k=x+','+y;if(used.has(k))continue;if(Math.hypot(x-12,y-12)<3||Math.hypot(x-14,y-14)<3)continue;used.add(k);return{x,y};}return null;}
+ function free(){for(let i=0;i<300;i++){let x=1+Math.floor(rng()*(MAP-2)),y=1+Math.floor(rng()*(MAP-2)),k=x+','+y;if(used.has(k)||reservedAt(x,y))continue;if(Math.hypot(x-12,y-12)<3||Math.hypot(x-14,y-14)<3)continue;used.add(k);return{x,y};}return null;}
  for(const [kind,count] of [['tree',8],['rock',6],['bush',6]])for(let i=0;i<count;i++){const p=free();if(p)resources.push({...p,kind,charges:kind==='bush'?2:3,max:kind==='bush'?2:3,respawn:0,action:kind==='tree'?1.5:kind==='rock'?2:1,collider:kind==='tree'?8:kind==='rock'?8:0});}
  for(let i=0;i<11;i++){const p=free();if(p)decor.push({...p,kind:'tree'});}
+ // P4: crystal ore on the far bank. Appended AFTER the P3 resources (indices 0-19 unchanged) at fixed spots, so no rng is consumed.
+ for(const [tx,ty] of [[5,21],[17,21],[21,21]]){let spot=null;
+  for(let d=0;d<=2&&!spot;d++)for(let i=-d;i<=d&&!spot;i++)for(let j=-d;j<=d&&!spot;j++){const x=tx+i,y=ty+j;
+   if(Math.max(Math.abs(i),Math.abs(j))!==d||x<1||x>22||y<20.6||y>22)continue;
+   if(resources.some(o=>Math.hypot(o.x-x,o.y-y)<1.6)||Math.abs(x-BRIDGE.x)<1.8)continue;spot={x,y};}
+  if(spot){resources.push({...spot,kind:'crystal',charges:3,max:3,respawn:0,action:3,collider:8});decor=decor.filter(d=>Math.hypot(d.x-spot.x,d.y-spot.y)>2.2);}}
+ waterTiles=world.filter(t=>t.type==='water');
  world.sort((a,b)=>(a.x+a.y)-(b.x+b.y)); // painter order, computed once
  placeScenery(rng,used);
 }
 buildWorld();
+const perf={draw:0,low:0,drops:0};
 const player={x:12,y:12,px:0,py:0,face:'down',walk:0,inventory:{},target:null,action:null,dialogue:false};
 const cam={x:0,y:0,init:false};
 function updateCamera(dt){const t=iso(player.x,player.y);if(!cam.init||Math.hypot(t.x-cam.x,t.y-cam.y)>500){cam.x=t.x;cam.y=t.y;cam.init=true;}else{const k=1-Math.exp(-dt*9);cam.x+=(t.x-cam.x)*k;cam.y+=(t.y-cam.y)*k;}}
 function screenPos(x,y){const p=iso(x,y);return{x:W/2+p.x-cam.x,y:H/2+p.y-cam.y+12};}
-function poly(points,fill,stroke=C.outline){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}}
-function tile(t){const p=screenPos(t.x,t.y),x=Math.round(p.x),y=Math.round(p.y);
+function poly(points,fill,stroke=C.outline,c=ctx){c.beginPath();c.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)c.lineTo(points[i][0],points[i][1]);c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.stroke();}}
+function tile(t,c=ctx,x,y){if(x===undefined){const p=screenPos(t.x,t.y);x=Math.round(p.x);y=Math.round(p.y);}
  const edge=t.x===MAP-1||t.y===MAP-1;
- const ok=edge?SP.still(ctx,'tile_block',x,y):SP.still(ctx,'tile_grass',x,y,{flip:(hash(t.x,t.y)&1)===1});
- if(!ok){poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],t.type==='dirt'?C.dirt:C.grass);ctx.fillStyle=t.type==='dirt'?C.dirtDark:C.grassLight;ctx.fillRect(x-16,y-4,3,2);return;}
- if(t.type==='dirt'){ctx.save();ctx.globalAlpha=.72;poly([[x,y-15],[x+30,y],[x,y+15],[x-30,y]],C.dirt,null);ctx.restore();ctx.fillStyle=C.dirtDark;ctx.fillRect(x-1,y+8,3,2);}
-}
+ const ok=edge?SP.still(c,'tile_block',x,y):SP.still(c,'tile_grass',x,y,{flip:(hash(t.x,t.y)&1)===1});
+ if(!ok){poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],t.type==='dirt'?C.dirt:C.grass,C.outline,c);c.fillStyle=t.type==='dirt'?C.dirtDark:C.grassLight;c.fillRect(x-16,y-4,3,2);return;}
+ if(t.type==='dirt'){c.save();c.globalAlpha=.72;poly([[x,y-15],[x+30,y],[x,y+15],[x-30,y]],C.dirt,null,c);c.restore();c.fillStyle=C.dirtDark;c.fillRect(x-1,y+8,3,2);}}
+// ---- P4 render path: the ground never changes, so it is baked once into an offscreen canvas (rebuilt only when the
+// device pixel ratio changes) and blitted with ONE drawImage per frame instead of ~200 tile draws. Water is animated
+// and drawn per frame from 8 pre-rendered frames.
+let ground=null,waterFr=null;
+function buildGround(){const s0=dpr,ox=-MAP*32-50,oy=-40,w=MAP*64+100,h=MAP*32+130;
+ const cv=document.createElement('canvas');cv.width=Math.ceil(w*s0);cv.height=Math.ceil(h*s0);const c=cv.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.scale(s0,s0);c.translate(-ox,-oy);
+ for(const t of world){const p=iso(t.x,t.y);if(t.type==='water'){if(t.x===MAP-1)SP.still(c,'tile_block',p.x,p.y);continue;}tile(t,c,p.x,p.y);}
+ ground={cv,ox,oy,w,h,s:s0,dpr};}
+function drawGround(){const g=ground,dx=Math.round(W/2-cam.x)+g.ox,dy=Math.round(H/2-cam.y+12)+g.oy;
+ const x0=Math.max(0,-dx),y0=Math.max(0,-dy),x1=Math.min(g.w,W-dx),y1=Math.min(g.h,H-dy);
+ if(x1>x0&&y1>y0)ctx.drawImage(g.cv,Math.round(x0*g.s),Math.round(y0*g.s),Math.round((x1-x0)*g.s),Math.round((y1-y0)*g.s),dx+x0,dy+y0,x1-x0,y1-y0);}
+function buildWater(){waterFr=[];waterFr.dpr=dpr;const N=8;
+ for(let f=0;f<N;f++){const cv=document.createElement('canvas');cv.width=Math.ceil(68*dpr);cv.height=Math.ceil(36*dpr);const c=cv.getContext('2d');c.scale(dpr,dpr);c.translate(34,18);
+  c.beginPath();c.moveTo(0,-17);c.lineTo(33,0);c.lineTo(0,17);c.lineTo(-33,0);c.closePath();
+  const g=c.createLinearGradient(0,-17,0,17);g.addColorStop(0,'#3d89a8');g.addColorStop(1,'#2a6b8c');c.fillStyle=g;c.fill();
+  c.save();c.clip();c.strokeStyle='rgba(220,245,255,.33)';c.lineWidth=1.2;
+  for(let k=0;k<3;k++){const yy=-9+k*9+Math.sin((f/N+k*.33)*6.283)*2.5;c.beginPath();c.moveTo(-22,yy);c.quadraticCurveTo(-8,yy-3,0,yy);c.quadraticCurveTo(8,yy+3,22,yy);c.stroke();}
+  c.restore();waterFr.push(cv);}}
+function drawWater(){if(!waterFr||waterFr.dpr!==dpr)buildWater();const fi=Math.floor(elapsed*3);
+ for(const t of waterTiles){const p=screenPos(t.x,t.y);if(p.x<-40||p.x>W+40||p.y<-30||p.y>H+30)continue;ctx.drawImage(waterFr[(fi+t.x*2+t.y)&7],Math.round(p.x)-34,Math.round(p.y)-18,68,36);}}
+function drawBridge(){const p=screenPos(BRIDGE.x,BRIDGE.y);if(p.x<-160||p.x>W+160||p.y<-110||p.y>H+110)return;
+ if(SP.still(ctx,'bridge',p.x,p.y))return;
+ const q=[[BRIDGE.x-BRIDGE.hw,BRIDGE.y-1.7],[BRIDGE.x+BRIDGE.hw,BRIDGE.y-1.7],[BRIDGE.x+BRIDGE.hw,BRIDGE.y+1.7],[BRIDGE.x-BRIDGE.hw,BRIDGE.y+1.7]].map(([x,y])=>{const a=screenPos(x,y);return[a.x,a.y];});poly(q,C.wood,C.outline);}
 function pixel(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
 function spriteTree(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),base=Math.round(p.y);if(depleted){pixel(cx-5,base-10,5,8,C.wood);pixel(cx,base-10,5,8,C.woodDark);pixel(cx-5,base-12,10,2,C.dirt);return;}
  pixel(cx-3,base-28,3,26,C.wood);pixel(cx,base-28,3,26,C.woodDark);
@@ -73,6 +110,7 @@ function spriteTree(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x
 }
 function spriteRock(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);if(depleted){pixel(cx-8,b-5,7,4,C.stoneDark);pixel(cx+2,b-4,6,3,C.stone);}else{pixel(cx-11,b-9,22,9,C.stoneDark);pixel(cx-7,b-13,14,8,C.stone);pixel(cx-6,b-12,7,3,C.cream);}}
 function spriteBush(x,y,depleted=false){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);pixel(cx-11,b-9,22,8,C.leafDark);pixel(cx-6,b-13,13,8,C.leaf);if(!depleted){pixel(cx-5,b-12,2,2,C.cloth);pixel(cx+3,b-9,2,2,C.cloth);pixel(cx,b-15,2,2,C.cloth);}}
+function spriteCrystal(x,y,d){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y);pixel(cx-11,b-9,22,9,C.stoneDark);pixel(cx-7,b-13,14,8,C.stone);if(!d){pixel(cx-3,b-18,3,8,'#58d6d0');pixel(cx+2,b-16,3,6,'#f0a050');}}
 function character(x,y,face,walk,main=C.cloth,dark=C.clothDark){const p=screenPos(x,y),cx=Math.round(p.x),b=Math.round(p.y),bob=walk?Math.floor(elapsed*10)%2:0;pixel(cx-4,b-13-bob,3,12,dark);pixel(cx+1,b-13+bob,3,12,dark);pixel(cx-5,b-2,4,2,C.woodDark);pixel(cx+1,b-2,4,2,C.woodDark);pixel(cx-5,b-27-bob,10,13+bob,main);pixel(cx+3,b-27-bob,2,12,dark);pixel(cx-4,b-36-bob,8,9,face==='up'?C.woodDark:C.skin);if(face!=='up'){pixel(cx-4,b-36-bob,8,3,C.woodDark);pixel(cx-2,b-31-bob,1,1,C.outline);pixel(cx+1,b-31-bob,1,1,C.outline);}pixel(cx-7,b-26,2,8,dark);pixel(cx+5,b-26,2,8,dark);}
 const ph=(x,y,len)=>(hash(x*7+3,y*13+5)%1000)/1000*len;
 function drawTree(x,y,depleted,flip){const p=screenPos(x,y);
@@ -80,10 +118,13 @@ function drawTree(x,y,depleted,flip){const p=screenPos(x,y);
  SP.shadow(ctx,p.x,p.y,36);
  if(!SP.anim(ctx,'tree_sway',elapsed,p.x,p.y,{phase:ph(x,y,5),flip}))if(!SP.still(ctx,'tree_oak',p.x,p.y,{flip}))spriteTree(x,y,false);}
 function drawRock(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.x,p.y,d?10:22);
- if(!SP.still(ctx,'rock_boulder',p.x,p.y,d?{scale:.45,filter:'brightness(.8)'}:{flip:(hash(o.x,o.y)&1)===1}))spriteRock(o.x,o.y,d);}
+ if(!SP.still(ctx,'rock_boulder',p.x,p.y,d?{scale:.45,variant:'dim'}:{flip:(hash(o.x,o.y)&1)===1}))spriteRock(o.x,o.y,d);}
 function drawBush(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.x,p.y,d?18:24);
- if(d){if(!SP.still(ctx,'bush_berry',p.x,p.y,{scale:.85,alpha:.8,filter:'grayscale(.85) brightness(.7)'}))spriteBush(o.x,o.y,true);return;}
+ if(d){if(!SP.still(ctx,'bush_berry',p.x,p.y,{scale:.85,alpha:.8,variant:'grey'}))spriteBush(o.x,o.y,true);return;}
  if(!SP.anim(ctx,'bush_sway',elapsed,p.x,p.y,{phase:ph(o.x,o.y,4)}))if(!SP.still(ctx,'bush_berry',p.x,p.y))spriteBush(o.x,o.y,false);}
+function drawCrystal(o){const p=screenPos(o.x,o.y),d=o.charges===0;SP.shadow(ctx,p.x,p.y,d?12:26);
+ if(!d)SP.glow(ctx,p.x,p.y-22,44,.13+.05*Math.sin(elapsed*3+o.x),'rgba(110,235,225,1)');
+ if(!SP.still(ctx,'crystal_ore',p.x,p.y,d?{scale:.6,variant:'grey'}:{flip:(hash(o.x,o.y)&1)===1}))spriteCrystal(o.x,o.y,d);}
 function setPlayerAnim(){const id=player.dialogue?'player_greeting':player.action?'player_gathering':player.walk>0?(player.sprint?'player_run':'player_walk'):'player_idle';
  if(id!==player.animId){player.animId=id;player.animT0=elapsed;}return id;}
 function drawPlayer(){const p=screenPos(player.x,player.y),id=setPlayerAnim();SP.shadow(ctx,p.x,p.y,15);
@@ -101,63 +142,139 @@ function updateDeer(dt){for(const d of deer){d.timer-=dt;
   d.x=nx;d.y=ny;const sx=(dx-dy);if(Math.abs(sx)>.05)d.flip=sx<0;}}}
 let vig=null,vigKey='';
 function vignette(){const k=W+'x'+H;if(vigKey!==k){vigKey=k;const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.38,W/2,H/2,Math.hypot(W,H)*.56);g.addColorStop(0,'rgba(8,14,20,0)');g.addColorStop(1,'rgba(8,14,20,.45)');vig=g;}ctx.fillStyle=vig;ctx.fillRect(0,0,W,H);}
+const onScreen=(x,y)=>{const p=screenPos(x,y);return p.x>-230&&p.x<W+230&&p.y>-70&&p.y<H+340;};
 function draw(){
  ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232b';ctx.fillRect(0,0,W,H);
- for(const t of world){const p=screenPos(t.x,t.y);if(p.x>-60&&p.x<W+60&&p.y>-50&&p.y<H+60)tile(t);}
+ if(AS.ready&&(!ground||ground.dpr!==dpr))buildGround();
+ if(ground)drawGround();else for(const t of world){if(t.type==='water')continue;const p=screenPos(t.x,t.y);if(p.x>-60&&p.x<W+60&&p.y>-50&&p.y<H+60)tile(t);}
+ drawWater();drawBridge();
  const objs=[];
- for(const o of decor)objs.push([o.x+o.y,()=>drawTree(o.x,o.y,false,(hash(o.y,o.x)&1)===1)]);
- for(const o of resources)objs.push([o.x+o.y,o.kind==='tree'?()=>drawTree(o.x,o.y,o.charges===0,(hash(o.y,o.x)&1)===1):o.kind==='rock'?()=>drawRock(o):()=>drawBush(o)]);
- for(const s of structs)objs.push([s.x+s.y+(s.bias||0),()=>drawStruct(s)]);
- for(const d of deer)objs.push([d.x+d.y,()=>drawDeer(d)]);
+ for(const o of decor)if(onScreen(o.x,o.y))objs.push([o.x+o.y,()=>drawTree(o.x,o.y,false,(hash(o.y,o.x)&1)===1)]);
+ for(const o of resources)if(onScreen(o.x,o.y))objs.push([o.x+o.y,o.kind==='tree'?()=>drawTree(o.x,o.y,o.charges===0,(hash(o.y,o.x)&1)===1):o.kind==='rock'?()=>drawRock(o):o.kind==='crystal'?()=>drawCrystal(o):()=>drawBush(o)]);
+ for(const s of structs)if(onScreen(s.x,s.y))objs.push([s.x+s.y+(s.bias||0),()=>drawStruct(s)]);
+ for(const d of deer)if(onScreen(d.x,d.y))objs.push([d.x+d.y,()=>drawDeer(d)]);
  objs.push([npc.x+npc.y,drawNpc]);objs.push([player.x+player.y,drawPlayer]);
  objs.sort((a,b)=>a[0]-b[0]);
  for(const o of objs)o[1]();
  // ambient layers: fire glow, fireflies, gather sparks, vignette
  for(const s of structs)if(s.kind==='campfire'){const p=screenPos(s.x,s.y);SP.glow(ctx,p.x,p.y-12,95,.22+.05*Math.sin(elapsed*9));}
  flies.forEach((f,i)=>{const p=screenPos(f.x,f.y);SP.anim(ctx,'fireflies',elapsed,p.x,p.y-26,{phase:i*.37,alpha:.9});});
- for(const f of fx){const p=screenPos(f.x,f.y),k=f.t/.6;SP.still(ctx,'vfx_spark',p.x,p.y-22,{scale:.45+.8*k,alpha:1-k});}
+ for(const f of fx){const p=screenPos(f.x,f.y),k=f.t/.6;SP.still(ctx,'vfx_spark',p.x,p.y-22,{scale:(f.big?.9:.45)+.8*k,alpha:1-k});}
  vignette();
  if(game.started){const pp=screenPos(player.x,player.y);ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle=C.outline;ctx.strokeText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);ctx.fillStyle=C.cream;ctx.fillText(game.profile.name,Math.round(pp.x),Math.round(pp.y)-72);ctx.textAlign='left';}
 }
 const keys=new Set();let touchVec={x:0,y:0},actHeld=false;
-addEventListener('keydown',e=>{const k=e.key.toLowerCase(),tag=e.target&&e.target.tagName;if(k==='escape'){if(!e.repeat)toggleMenu();return;}if(tag==='INPUT'||tag==='TEXTAREA'||paused())return;if(['arrowup','arrowdown','arrowleft','arrowright',' ','tab'].includes(k))e.preventDefault();keys.add(k);if(!e.repeat){if(k==='e'||k===' ')interact();if(k==='i'||k==='tab')toggleBag();}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase(),tag=e.target&&e.target.tagName;if(k==='escape'){if(!e.repeat){if(craftOpen)closeCraft();else toggleMenu();}return;}if(tag==='INPUT'||tag==='TEXTAREA'||paused())return;if(['arrowup','arrowdown','arrowleft','arrowright',' ','tab'].includes(k))e.preventDefault();keys.add(k);if(!e.repeat){if(k==='e'||k===' ')interact();if(k==='i'||k==='tab')toggleBag();}});
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 function moveInput(){let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0),y=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);if(!x&&!y){x=touchVec.x;y=touchVec.y;}let l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}return{x,y};}
 function distIso(a,b){const p=iso(a.x-b.x,a.y-b.y);return Math.hypot(p.x,p.y);}
 function nearest(){let list=[...resources.filter(r=>r.charges>0),npc,...structs.filter(s=>s.prompt)];let best=null,d=Infinity;for(const o of list){const dd=distIso(player,o);if(dd<(o.reach||36)&&dd<d){best=o;d=dd;}}return best;}
-function promptText(){const t=player.target;if(!t)return '';if(t.prompt)return t.prompt;return t===npc?'Talk':t.kind==='tree'?'Chop tree':t.kind==='rock'?'Mine rock':'Pick berries';}
-function interact(){if(paused())return;if(player.dialogue){advanceDialogue();return;}if(player.action)return;const t=player.target||nearest();if(!t)return;if(t===npc){openDialogue();return;}if(t.lines){toast(t.lines[t.idx%t.lines.length],3500);t.idx++;fx.push({x:t.x,y:t.y-1.2,t:0});return;}if(t.charges<=0)return;const label=t.kind==='tree'?'Chopping tree…':t.kind==='rock'?'Mining rock…':'Picking berries…';player.action={target:t,time:0,total:t.action,label};}
-function completeAction(a){const t=a.target;if(t.charges<=0)return;t.charges--;const item=t.kind==='tree'?'wood':t.kind==='rock'?'stone':'berries';player.inventory[item]=(player.inventory[item]||0)+1;toast('+1 '+item);if(t.charges===0)t.respawn=RESPAWN[t.kind];game.stats.gathered[item]++;fx.push({x:t.x,y:t.y,t:0});game.changed=true;refreshBag();autosave();}
+function promptText(){const t=player.target;if(!t)return '';if(t.promptFn)return t.promptFn();if(t.prompt)return t.prompt;return t===npc?'Talk':t.kind==='tree'?'Chop tree':t.kind==='rock'?'Mine rock':t.kind==='crystal'?'Mine crystal':'Pick berries';}
+const ITEM_OF={tree:'wood',rock:'stone',bush:'berries',crystal:'crystal'},VERB={tree:'Chopping tree…',rock:'Mining rock…',bush:'Picking berries…',crystal:'Mining crystal…'},SFX_OF={tree:'chop',rock:'mine',bush:'rustle',crystal:'mine'};
+// Tools shorten gathering (saved in game.progress.tools). Blessing from the shrine: 25% chance of a double yield.
+const toolMult=k=>k==='tree'?(game.progress.tools.axe?.6:1):(k==='rock'||k==='crystal')?(game.progress.tools.pick?.6:1):1;
+function interact(){AU.unlock();if(paused())return;if(player.dialogue){advanceDialogue();return;}if(player.action)return;const t=player.target||nearest();if(!t)return;
+ if(t===npc){elderTalk();return;}
+ if(t.onUse){t.onUse(t);return;}
+ if(t.lines){toast(t.lines[t.idx%t.lines.length],3500);t.idx++;fx.push({x:t.x,y:t.y-1.2,t:0});return;}
+ if(t.charges<=0)return;
+ player.action={target:t,time:0,total:t.action*toolMult(t.kind),label:VERB[t.kind]||'Working…',tick:-1};}
+function completeAction(a){const t=a.target;if(t.charges<=0)return;t.charges--;const item=ITEM_OF[t.kind],qty=game.progress.blessed&&Math.random()<.25?2:1;
+ player.inventory[item]=(player.inventory[item]||0)+qty;toast('+'+qty+' '+item+(qty>1?' (blessed)':''));
+ if(t.charges===0)t.respawn=RESPAWN[t.kind];game.stats.gathered[item]=(game.stats.gathered[item]||0)+qty;fx.push({x:t.x,y:t.y,t:0});AU.sfx('pickup');game.changed=true;refreshBag();autosave();}
 function update(dt){elapsed+=dt;
  if(!paused()){game.stats.playSeconds+=dt;simulate(dt);updateDeer(dt);for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.6);}
 else{$('prompt').style.display='none';$('progressWrap').style.display='none';}
  updateCamera(dt);
- draw();
- frames++;fpsTime+=dt;if(fpsTime>=.5){fps=Math.round(frames/fpsTime);frames=0;fpsTime=0;$('debug').innerHTML=`PIXEL WORLD P3 · STARTER FOREST<br>Tile 64×32 · ${W}×${H} · ${fps} FPS · ${AS.status()}<br>${saveStatus()}`;}
+ const t0=performance.now();draw();perf.draw+=(performance.now()-t0-perf.draw)*.1;
+ frames++;fpsTime+=rawDt;if(fpsTime>=.5){fps=Math.round(frames/fpsTime);frames=0;fpsTime=0;
+  // Adaptive resolution: if the device cannot hold ~40 fps for 3 s at a high pixel ratio, drop the render scale one step.
+  if(!document.hidden&&!paused()&&fps<38&&dpr>1){if(++perf.low>=6){dprCap=Math.max(1,dpr-.5);perf.low=0;perf.drops++;resize();}}else perf.low=0;
+  $('debug').innerHTML=`PIXEL WORLD P4 · STARTER FOREST<br>Tile 64×32 · ${W}×${H}@${dpr}x · ${fps} FPS · draw ${perf.draw.toFixed(1)} ms<br>${AS.status()} · ${saveStatus()}`;}
 }
 function simulate(dt){
  for(const r of resources){if(r.charges===0&&r.respawn>0){r.respawn-=dt;if(r.respawn<=0){r.charges=r.max;r.respawn=0;}}}
+ if(player.tonic>0){const b=Math.ceil(player.tonic);player.tonic=Math.max(0,player.tonic-dt);if(Math.ceil(player.tonic)!==b)updateQuestHud();if(player.tonic===0)toast('The tonic wears off.');}
+ AU.water(Math.max(0,1-Math.abs(player.y-18.5)/9));
  if(!player.dialogue){const v=moveInput();if(player.action&&(Math.abs(v.x)+Math.abs(v.y))>0.05)player.action=null;
- if(player.action){player.action.time+=dt;if(player.action.time>=player.action.total){const a=player.action;player.action=null;completeAction(a);}}
- else if(Math.abs(v.x)+Math.abs(v.y)>0.02){player.sprint=!!keys.has('shift');const speed=96*(player.sprint?1.6:1),sx=v.x*speed*dt,sy=v.y*.5*speed*dt;
+ if(player.action){player.action.time+=dt;{const k=Math.floor(player.action.time/.5);if(k!==player.action.tick){player.action.tick=k;AU.sfx(SFX_OF[player.action.target.kind]);}}if(player.action.time>=player.action.total){const a=player.action;player.action=null;completeAction(a);}}
+ else if(Math.abs(v.x)+Math.abs(v.y)>0.02){player.sprint=!!keys.has('shift');const speed=96*(player.sprint?1.6:1)*(player.tonic>0?1.3:1),sx=v.x*speed*dt,sy=v.y*.5*speed*dt;
   // Screen-space movement (as in the Godot build): convert the screen delta to grid axes.
   let nx=player.x+(sx/32+sy/16)/2,ny=player.y+(sy/16-sx/32)/2;
   nx=Math.max(0.7,Math.min(22.3,nx));ny=Math.max(0.7,Math.min(22.3,ny));
   // Slide along solid objects instead of stopping dead.
   if(blockedAt(nx,ny)){if(!blockedAt(nx,player.y))ny=player.y;else if(!blockedAt(player.x,ny))nx=player.x;else{nx=player.x;ny=player.y;}}
-  player.x=nx;player.y=ny;player.walk+=dt;if(v.y<-.05)player.face='up';else if(v.y>.05)player.face='down';else if(v.x<-.05)player.face='left';else if(v.x>.05)player.face='right';
+  player.x=nx;player.y=ny;player.walk+=dt;if((player.stepT=(player.stepT||0)-dt)<=0){AU.sfx('step');player.stepT=player.sprint?.2:.32;}if(v.y<-.05)player.face='up';else if(v.y>.05)player.face='down';else if(v.x<-.05)player.face='left';else if(v.x>.05)player.face='right';
  }else{player.walk=0;player.sprint=false;}
  }
  player.target=nearest();
  const a=player.action;$('prompt').style.display=(a||player.target)&&!player.dialogue?'block':'none';$('prompt').textContent=a?a.label:((isCoarse?'':'[E] ')+promptText());
  $('progressWrap').style.display=a?'block':'none';$('progress').style.width=a?Math.min(100,a.time/a.total*100)+'%':'0%';
 }
-let bagOpen=false;function toggleBag(){if(paused())return;bagOpen=!bagOpen;$('inventory').style.display=bagOpen?'block':'none';refreshBag();}
-const ICON={wood:'item_log',stone:'rock_boulder',berries:'item_berries'};
-function refreshBag(){const entries=Object.entries(player.inventory);$('items').innerHTML=entries.length?entries.map(([k,v])=>{const u=AS.still(ICON[k])?AS.url(ICON[k]):'';return `<div class="item">${u?`<img src="${u}" alt="">`:''}<span>${k[0].toUpperCase()+k.slice(1)}</span><b>×${v}</b></div>`;}).join(''):'(empty)';}
+let bagOpen=false;function toggleBag(){if(paused())return;AU.sfx('ui');bagOpen=!bagOpen;$('inventory').style.display=bagOpen?'block':'none';refreshBag();}
+const ICON={wood:'item_log',stone:'rock_boulder',berries:'item_berries',crystal:'crystal_ore'};
+function refreshBag(){const entries=Object.entries(player.inventory);$('items').innerHTML=entries.length?entries.map(([k,v])=>{const u=AS.still(ICON[k])?AS.url(ICON[k]):'';return `<div class="item">${u?`<img src="${u}" alt="">`:''}<span>${k[0].toUpperCase()+k.slice(1)}</span><b>×${v}</b></div>`;}).join(''):'(empty)';
+ const tl=[game.progress.tools.axe&&'Stone Axe',game.progress.tools.pick&&'Stone Pickaxe',game.progress.blessed&&'Shrine Blessing'].filter(Boolean);
+ if(tl.length)$('items').insertAdjacentHTML('beforeend',`<div class="item" style="color:#9fd88a"><span>${tl.join(' · ')}</span></div>`);
+ updateQuestHud();if($('craft')&&!$('craft').hidden)renderCraft();}
 let toastTimer;function toast(s,ms=1800,err=false){const e=$('toast');e.textContent=s;e.style.borderColor=err?'#e8806a':'#686e7a';e.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.opacity=0,ms);}
-let dialogueIndex=0;function openDialogue(){player.dialogue=true;dialogueIndex=0;$('speaker').textContent=npc.name;{const pu=AS.still('portrait_moss');$('portrait').hidden=!pu;if(pu)$('portrait').src=AS.url('portrait_moss');}$('line').textContent=npc.lines[0];$('dialogue').style.display='block';}
-function advanceDialogue(){dialogueIndex++;if(dialogueIndex>=npc.lines.length){player.dialogue=false;$('dialogue').style.display='none';}else $('line').textContent=npc.lines[dialogueIndex];}
+let dialogueIndex=0,dlg={lines:[],end:null};
+function openDialogue(speaker,lines,end){player.dialogue=true;dialogueIndex=0;dlg={lines,end};$('speaker').textContent=speaker;
+ const pu=speaker===npc.name&&AS.still('portrait_moss');$('portrait').hidden=!pu;if(pu)$('portrait').src=AS.url('portrait_moss');
+ $('line').textContent=lines[0];$('dialogue').style.display='block';AU.sfx('ui');}
+function advanceDialogue(){dialogueIndex++;AU.sfx('ui');
+ if(dialogueIndex>=dlg.lines.length){player.dialogue=false;$('dialogue').style.display='none';const e=dlg.end;dlg={lines:[],end:null};if(e)e();}
+ else $('line').textContent=dlg.lines[dialogueIndex];}
+
+// ===================== P4: quest, crafting, shrine =====================
+// Quest (game.progress.quest): 0 talk to Elder -> 1 bring 3 wood + 2 berries -> 2 offer 2 crystals at the shrine
+// (crystals are across the river) -> 3 tell Elder -> 4 done. Campfire crafting unlocks at stage 2.
+const Q_NEED={wood:3,berries:2},SHRINE_NEED=2;
+const newProgress=()=>({quest:0,tools:{axe:false,pick:false},blessed:false,crafted:0});
+const have=k=>player.inventory[k]||0;
+function questText(){const q=game.progress.quest;
+ if(q===0)return 'Talk to Elder Moss';
+ if(q===1)return `Bring Elder Moss ${Q_NEED.wood} wood (${Math.min(have('wood'),Q_NEED.wood)}/${Q_NEED.wood}) and ${Q_NEED.berries} berries (${Math.min(have('berries'),Q_NEED.berries)}/${Q_NEED.berries})`;
+ if(q===2)return `Offer ${SHRINE_NEED} crystals at the shrine (${Math.min(have('crystal'),SHRINE_NEED)}/${SHRINE_NEED}). They grow across the bridge`;
+ if(q===3)return 'Tell Elder Moss about the shrine';
+ return '';}
+function updateQuestHud(){const e=$('quest');if(!e)return;const t=questText(),buff=player.tonic>0?`Tonic: ${Math.ceil(player.tonic)}s`:'';
+ e.hidden=!game.started||(!t&&!buff);e.textContent=[t&&'Quest: '+t,buff].filter(Boolean).join('\n');}
+function setQuest(n){game.progress.quest=n;game.changed=true;updateQuestHud();autosave();}
+function takeItems(cost){for(const [k,v] of Object.entries(cost)){player.inventory[k]-=v;if(player.inventory[k]<=0)delete player.inventory[k];}}
+const hasItems=cost=>Object.entries(cost).every(([k,v])=>have(k)>=v);
+function elderTalk(){const q=game.progress.quest,n=npc.name;
+ if(q===0)return openDialogue(n,npc.lines,()=>{setQuest(1);toast('New quest: help Elder Moss',3000);AU.sfx('quest');});
+ if(q===1){if(hasItems(Q_NEED))return openDialogue(n,['Fine wood and sweet berries - thank you!','Now the campfire near the house will answer you. Craft tools there, or brew a berry tonic.','When you are ready, cross the bridge over the river. Crystals grow on the far bank. Offer two at the old shrine.'],
+   ()=>{if(!hasItems(Q_NEED))return;takeItems(Q_NEED);setQuest(2);refreshBag();toast('Quest updated: the campfire can craft now',3500);AU.sfx('quest');});
+  return openDialogue(n,[`I still need ${Math.max(0,Q_NEED.wood-have('wood'))} wood and ${Math.max(0,Q_NEED.berries-have('berries'))} berries.`,'Chop the trees and pick the bushes around here.']);}
+ if(q===2)return openDialogue(n,['The crystals grow across the river, on the far bank.','A stone pickaxe from the campfire makes mining faster.','Offer two crystals at the shrine, and be careful near the water.']);
+ if(q===3)return openDialogue(n,['You felt it too? The shrine woke up.','Its blessing will help your gathering from now on.','The road to the World Tree Hub will open in a future update. Come back soon!'],()=>{setQuest(4);AU.sfx('quest');});
+ return openDialogue(n,['The shrine glows brighter every day.','Safe travels, friend.']);}
+function shrinePrompt(){const q=game.progress.quest;return q===2?'Offer crystals':q>=3?'Pray at shrine':'Examine shrine';}
+function shrineUse(sh){const q=game.progress.quest;
+ if(q===2){if(have('crystal')>=SHRINE_NEED){takeItems({crystal:SHRINE_NEED});game.progress.blessed=true;setQuest(3);refreshBag();fx.push({x:sh.x,y:sh.y-1.2,t:0,big:true});AU.sfx('shrine');toast('The shrine accepts your offering. Blessing: gathering sometimes yields double.',4500);}
+  else{toast(`The shrine hums, waiting for ${SHRINE_NEED} crystals (you have ${have('crystal')}).`,3500);AU.sfx('error');}return;}
+ if(q>=3){fx.push({x:sh.x,y:sh.y-1.2,t:0});AU.sfx('shrine');toast('A warm light settles on you. Your blessing is strong.',3000);return;}
+ toast(sh.lines[sh.idx%sh.lines.length],3500);sh.idx++;fx.push({x:sh.x,y:sh.y-1.2,t:0});AU.sfx('shrine');}
+const RECIPES=[
+ {id:'axe',name:'Stone Axe',desc:'Chop trees 40% faster',cost:{wood:4,stone:2},once:true},
+ {id:'pick',name:'Stone Pickaxe',desc:'Mine rocks and crystals 40% faster',cost:{wood:3,stone:4},once:true},
+ {id:'tonic',name:'Berry Tonic',desc:'+30% move speed for 60 s',cost:{berries:3},once:false}];
+let craftOpen=false;
+const owned=r=>r.once&&game.progress.tools[r.id];
+const canCraft=r=>!owned(r)&&hasItems(r.cost);
+function openCraft(){if(game.progress.quest<2){toast('Elder Moss knows how to use this campfire. Talk to him first.',3500);AU.sfx('error');return;}
+ craftOpen=true;keys.clear();touchVec={x:0,y:0};player.walk=0;$('craft').hidden=false;renderCraft();AU.sfx('ui');}
+function closeCraft(){craftOpen=false;$('craft').hidden=true;AU.sfx('ui');}
+function renderCraft(){$('recipes').innerHTML=RECIPES.map(r=>{const cost=Object.entries(r.cost).map(([k,v])=>`<span style="color:${have(k)>=v?'#9fd88a':'#e8806a'}">${k} ${Math.min(have(k),v)}/${v}</span>`).join(' · ');
+  return `<div class="recipe"><div><b>${r.name}</b><div class="note">${r.desc}</div><div class="note">${cost}</div></div><button type="button" data-craft="${r.id}" ${canCraft(r)?'':'disabled'}>${owned(r)?'Crafted':'Craft'}</button></div>`;}).join('');}
+function craft(id){const r=RECIPES.find(x=>x.id===id);if(!r)return false;
+ if(!canCraft(r)){toast(owned(r)?'You already have that.':'Not enough materials.',2000,true);AU.sfx('error');return false;}
+ takeItems(r.cost);if(r.once)game.progress.tools[r.id]=true;else{player.tonic=60;AU.sfx('tonic');}
+ game.progress.crafted++;game.changed=true;toast('Crafted: '+r.name,2500);if(r.once)AU.sfx('craft');refreshBag();renderCraft();autosave();return true;}
+$('recipes').addEventListener('click',e=>{const b=e.target.closest('[data-craft]');if(b)craft(b.dataset.craft);});
+$('craftClose').addEventListener('click',closeCraft);
 const isCoarse=matchMedia('(pointer:coarse)').matches;
 const stick=$('stick'),knob=$('knob');let stickPointer=null;
 function setStick(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=38,l=Math.hypot(dx,dy),s=l>max?max/l:1;touchVec={x:dx*s/max,y:dy*s/max};knob.style.left=`calc(50% + ${dx*s}px)`;knob.style.top=`calc(50% + ${dy*s}px)`;}
@@ -171,16 +288,16 @@ let lastTap=0;canvas.addEventListener('pointerdown',e=>{if(!isCoarse)return;cons
 // ===================== P2: profile, save files, autosave =====================
 // Static site => no server authority. Save files are plain JSON with a checksum that only detects
 // corruption and casual edits; anyone can recompute it. Never treat a save as trusted.
-const SAVE_FORMAT='pixel-world-save',SAVE_VERSION=2,AUTOSAVE_KEY='pixelworld.autosave',SETTINGS_KEY='pixelworld.settings';
-const ITEM_IDS=['wood','stone','berries'],RESPAWN={tree:30,rock:40,bush:20};
+const SAVE_FORMAT='pixel-world-save',SAVE_VERSION=3,MIN_VERSION=2,AUTOSAVE_KEY='pixelworld.autosave',SETTINGS_KEY='pixelworld.settings';
+const ITEM_IDS=['wood','stone','berries','crystal'],RESPAWN={tree:30,rock:40,bush:20,crystal:60};
 const SHIRTS=[{name:'Blue',main:C.cloth,dark:C.clothDark},{name:'Green',main:C.grass,dark:C.grassDark},{name:'Gray',main:C.stone,dark:C.stoneDark},{name:'Sand',main:C.dirt,dark:C.dirtDark}];
 const FACES=['up','down','left','right'],SPAWN={x:12,y:12};
 const NAME_MAX=16,MAX_STACK=999999,MAX_OFFLINE=7*86400,MAX_FILE_BYTES=1e6;
-const newStats=()=>({playSeconds:0,gathered:{wood:0,stone:0,berries:0}});
-const game={started:false,profile:{name:'Traveler',shirt:0},stats:newStats(),fileSavedAt:0,changed:false,storageOk:true,settings:{autosave:true}};
+const newStats=()=>({playSeconds:0,gathered:{wood:0,stone:0,berries:0,crystal:0}});
+const game={started:false,profile:{name:'Traveler',shirt:0},stats:newStats(),progress:newProgress(),fileSavedAt:0,changed:false,storageOk:true,settings:{autosave:true,music:true,sfx:true,volume:.6}};
 let menuOpen=false;
-function paused(){return !game.started||menuOpen;}
-function blockedAt(x,y){for(const o of resources)if(o.kind!=='bush'&&o.charges>0&&distIso({x,y},o)<13)return true;for(const o of decor)if(distIso({x,y},o)<13)return true;for(const s of structs)for(const c of s.col)if(distIso({x,y},{x:s.x+c[0],y:s.y+c[1]})<c[2])return true;return distIso({x,y},npc)<13;}
+function paused(){return !game.started||menuOpen||craftOpen;}
+function blockedAt(x,y){if(inWater(x,y))return true;for(const o of resources)if(o.kind!=='bush'&&o.charges>0&&distIso({x,y},o)<13)return true;for(const o of decor)if(distIso({x,y},o)<13)return true;for(const s of structs)for(const c of s.col)if(distIso({x,y},{x:s.x+c[0],y:s.y+c[1]})<c[2])return true;return distIso({x,y},npc)<13;}
 
 function checksum(str){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<str.length;i++){const ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677);}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(16).padStart(14,'0');}
 const clampNum=(v,min,max,def)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):def;
@@ -194,6 +311,7 @@ function snapshot(){const inv={};for(const id of ITEM_IDS)if(player.inventory[id
   player:{x:round2(player.x),y:round2(player.y),face:player.face},
   inventory:inv,
   stats:{playSeconds:Math.floor(game.stats.playSeconds),gathered:{...game.stats.gathered}},
+  progress:{quest:game.progress.quest,tools:{...game.progress.tools},blessed:game.progress.blessed,crafted:game.progress.crafted},
   world:{seed:SEED,resources:resources.map(r=>({kind:r.kind,charges:r.charges,respawn:round2(Math.max(0,r.respawn))}))}};}
 function pack(data){return JSON.stringify({format:SAVE_FORMAT,checksum:checksum(JSON.stringify(data)),data},null,1);}
 
@@ -204,29 +322,31 @@ function parseSave(text){
  const d=o.data;
  if(d.game!=='pixel-world'||!Number.isInteger(d.version))return fail('This is not a Pixel World save file.');
  if(d.version>SAVE_VERSION)return fail('This save was made by a newer version of the game. Update the game first.');
- if(d.version<SAVE_VERSION)return fail('This save is from an old version that is no longer supported.');
+ if(d.version<MIN_VERSION)return fail('This save is from an old version that is no longer supported.');
  if(o.checksum!==checksum(JSON.stringify(d)))return fail('Save file is damaged or was edited (checksum mismatch).');
  return{ok:true,data:sanitize(d)};
 }
 // Never trust file contents: whitelist, clamp and fall back to safe defaults.
 function sanitize(d){
- const pr=d.profile||{},p=d.player||{},st=d.stats||{},g=st.gathered||{},w=d.world||{};
+ const pr=d.profile||{},p=d.player||{},st=d.stats||{},g=st.gathered||{},w=d.world||{},pg=d.progress||{},tl=pg.tools||{};
  const inventory={};for(const id of ITEM_IDS){const n=clampInt(d.inventory&&d.inventory[id],0,MAX_STACK,0);if(n>0)inventory[id]=n;}
  const gathered={};for(const id of ITEM_IDS)gathered[id]=clampInt(g[id],0,1e9,0);
  let res=null;
- if(w.seed===SEED&&Array.isArray(w.resources)&&w.resources.length===resources.length){res=[];
-  for(let i=0;i<resources.length;i++){const s=w.resources[i],b=resources[i];if(!s||s.kind!==b.kind){res=null;break;}
+ // A save may list fewer nodes than the current map (P2/P3 saves have 20, P4 has 23): the shared prefix must match, the rest stays fresh.
+ if(w.seed===SEED&&Array.isArray(w.resources)&&w.resources.length>=1&&w.resources.length<=resources.length){res=[];
+  for(let i=0;i<w.resources.length;i++){const s=w.resources[i],b=resources[i];if(!s||s.kind!==b.kind){res=null;break;}
    const charges=clampInt(s.charges,0,b.max,b.max);let respawn=clampNum(s.respawn,0,RESPAWN[b.kind],0);
    if(charges===0&&respawn<=0)respawn=RESPAWN[b.kind];res.push({charges,respawn:charges===0?respawn:0});}}
  return{savedAt:clampNum(d.savedAt,0,Date.now(),Date.now()),
   profile:{name:cleanName(pr.name),shirt:Number.isInteger(pr.shirt)&&pr.shirt>=0&&pr.shirt<SHIRTS.length?pr.shirt:0},
   player:{x:clampNum(p.x,.7,22.3,SPAWN.x),y:clampNum(p.y,.7,22.3,SPAWN.y),face:FACES.includes(p.face)?p.face:'down'},
-  inventory,stats:{playSeconds:clampInt(st.playSeconds,0,1e9,0),gathered},resources:res};
+  inventory,stats:{playSeconds:clampInt(st.playSeconds,0,1e9,0),gathered},resources:res,
+  progress:{quest:clampInt(pg.quest,0,4,0),tools:{axe:tl.axe===true,pick:tl.pick===true},blessed:pg.blessed===true,crafted:clampInt(pg.crafted,0,1e6,0)}};
 }
 // Replaces the whole game state with a sanitized save. Returns {away, regrown} for the welcome message.
 function applySave(c){
  buildWorld();cam.init=false;
- game.profile={...c.profile};game.stats={playSeconds:c.stats.playSeconds,gathered:{...c.stats.gathered}};
+ game.profile={...c.profile};game.stats={playSeconds:c.stats.playSeconds,gathered:{...c.stats.gathered}};game.progress={quest:c.progress.quest,tools:{...c.progress.tools},blessed:c.progress.blessed,crafted:c.progress.crafted};player.tonic=0;
  for(const k of Object.keys(player.inventory))delete player.inventory[k];Object.assign(player.inventory,c.inventory);
  if(c.resources)c.resources.forEach((s,i)=>{resources[i].charges=s.charges;resources[i].respawn=s.respawn;});
  // Lazy offline update: depleted resources regrow by the real time that passed (capped at 7 days).
@@ -234,18 +354,18 @@ function applySave(c){
  for(const r of resources)if(r.charges===0){r.respawn-=away;if(r.respawn<=0){r.charges=r.max;r.respawn=0;regrown++;}}
  let x=c.player.x,y=c.player.y;if(blockedAt(x,y)){x=SPAWN.x;y=SPAWN.y;}
  player.x=x;player.y=y;player.face=c.player.face;player.walk=0;player.action=null;player.dialogue=false;player.target=null;
- $('dialogue').style.display='none';game.changed=false;game.started=true;refreshBag();
+ $('dialogue').style.display='none';closeCraft0();game.changed=false;game.started=true;refreshBag();
  return{away,regrown};
 }
 function startNew(name,shirt){
- buildWorld();cam.init=false;game.profile={name:cleanName(name),shirt};game.stats=newStats();
+ buildWorld();cam.init=false;game.profile={name:cleanName(name),shirt};game.stats=newStats();game.progress=newProgress();player.tonic=0;
  for(const k of Object.keys(player.inventory))delete player.inventory[k];
  Object.assign(player,{x:SPAWN.x,y:SPAWN.y,face:'down',walk:0,action:null,dialogue:false,target:null});
- $('dialogue').style.display='none';game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();autosave();
+ $('dialogue').style.display='none';closeCraft0();game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();autosave();
 }
 
 // ---- browser storage (convenience only; can be cleared by the browser) ----
-function readSettings(){try{const s=JSON.parse(localStorage.getItem(SETTINGS_KEY));if(s&&typeof s.autosave==='boolean')game.settings.autosave=s.autosave;}catch(e){}}
+function readSettings(){try{const s=JSON.parse(localStorage.getItem(SETTINGS_KEY));if(s){if(typeof s.autosave==='boolean')game.settings.autosave=s.autosave;if(typeof s.music==='boolean')game.settings.music=s.music;if(typeof s.sfx==='boolean')game.settings.sfx=s.sfx;if(typeof s.volume==='number'&&isFinite(s.volume))game.settings.volume=Math.min(1,Math.max(0,s.volume));}}catch(e){}AU.configure(game.settings);}
 function writeSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(game.settings));}catch(e){}}
 function autosave(){if(!game.started||!game.settings.autosave)return;try{localStorage.setItem(AUTOSAVE_KEY,pack(snapshot()));game.storageOk=true;}catch(e){game.storageOk=false;}}
 function loadAutosave(){try{const t=localStorage.getItem(AUTOSAVE_KEY);if(!t)return null;const r=parseSave(t);return r.ok?r.data:null;}catch(e){return null;}}
@@ -274,9 +394,10 @@ async function importFile(file){
 function fmtDur(s){s=Math.floor(s);if(s<60)return s+'s';if(s<3600)return Math.floor(s/60)+'m';return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';}
 function ago(ms){return ms?fmtDur((Date.now()-ms)/1000)+' ago':'never';}
 function saveStatus(){return `Autosave ${game.settings.autosave?(game.storageOk?'ON':'ON (browser storage blocked)'):'OFF'} · File save: ${ago(game.fileSavedAt)}${game.changed?' · unsaved progress':''}`;}
-function refreshMenu(){$('menuInfo').textContent=`${game.profile.name} · played ${fmtDur(game.stats.playSeconds)}`;$('menuStatus').textContent=saveStatus();$('autosaveChk').checked=game.settings.autosave;}
-function openMenu(){if(!game.started||menuOpen)return;menuOpen=true;keys.clear();touchVec={x:0,y:0};player.walk=0;$('menu').hidden=false;refreshMenu();}
-function closeMenu(){menuOpen=false;$('menu').hidden=true;}
+function refreshMenu(){$('musicChk').checked=game.settings.music;$('sfxChk').checked=game.settings.sfx;$('volRange').value=Math.round(game.settings.volume*100);$('menuInfo').textContent=`${game.profile.name} · played ${fmtDur(game.stats.playSeconds)}`;$('menuStatus').textContent=saveStatus();$('autosaveChk').checked=game.settings.autosave;}
+function closeCraft0(){craftOpen=false;$('craft').hidden=true;}
+function openMenu(){if(!game.started||menuOpen||craftOpen)return;AU.sfx('ui');menuOpen=true;keys.clear();touchVec={x:0,y:0};player.walk=0;$('menu').hidden=false;refreshMenu();}
+function closeMenu(){if(menuOpen)AU.sfx('ui');menuOpen=false;$('menu').hidden=true;}
 function toggleMenu(){menuOpen?closeMenu():openMenu();}
 function showTitleMain(){const a=loadAutosave();$('titleMain').hidden=false;$('titleCreate').hidden=true;$('btnContinue').hidden=!a;$('continueInfo').hidden=!a;
  if(a)$('continueInfo').textContent=`${a.profile.name} · played ${fmtDur(a.stats.playSeconds)} · saved ${ago(a.savedAt)}`;}
@@ -298,6 +419,12 @@ $('btnSaveFile').addEventListener('click',downloadSave);
 $('btnLoadFile').addEventListener('click',()=>$('fileIn').click());
 $('btnClose').addEventListener('click',closeMenu);
 $('btnTitle').addEventListener('click',()=>{autosave();showTitle();});
+const audioChanged=()=>{writeSettings();AU.configure(game.settings);};
+$('musicChk').addEventListener('change',e=>{game.settings.music=e.target.checked;audioChanged();});
+$('sfxChk').addEventListener('change',e=>{game.settings.sfx=e.target.checked;audioChanged();if(e.target.checked)AU.sfx('ui');});
+$('volRange').addEventListener('input',e=>{game.settings.volume=e.target.value/100;audioChanged();});
+$('volRange').addEventListener('change',()=>AU.sfx('ui'));
+addEventListener('pointerdown',()=>AU.unlock(),{capture:true});addEventListener('keydown',()=>AU.unlock(),{capture:true});
 $('autosaveChk').addEventListener('change',e=>{game.settings.autosave=e.target.checked;writeSettings();if(e.target.checked)autosave();refreshMenu();});
 $('fileIn').addEventListener('change',e=>{importFile(e.target.files[0]);e.target.value='';});
 addEventListener('dragover',e=>e.preventDefault());
@@ -307,9 +434,9 @@ setInterval(autosave,15000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)autosave();});
 addEventListener('pagehide',autosave);
 readSettings();showTitleMain();
-if(new URLSearchParams(location.search).has('test'))window.__pixelWorld={game,player,checksum,pack,snapshot,parseSave,autosave,SEED,get resources(){return resources;},teleport(x,y){player.x=x;player.y=y;},blockedAt,PW,cam,get structs(){return structs;},get deer(){return deer;},get fx(){return fx;}};
+if(new URLSearchParams(location.search).has('test'))window.__pixelWorld={game,player,checksum,pack,snapshot,parseSave,autosave,SEED,get resources(){return resources;},teleport(x,y){player.x=x;player.y=y;},blockedAt,PW,cam,get structs(){return structs;},get deer(){return deer;},get fx(){return fx;},RIVER,BRIDGE,inWater,craft,RECIPES,questText,setQuest,elderTalk,shrineUse,refreshBag,perf,AU,get ground(){return ground;},get dpr(){return dpr;},get dprCap(){return dprCap;},get craftOpen(){return craftOpen;},get waterTiles(){return waterTiles;}};
 
-function loop(t){const dt=Math.min((t-last)/1000||0,0.05);last=t;update(dt);requestAnimationFrame(loop);}
+function loop(t){rawDt=Math.min((t-last)/1000||0,1);const dt=Math.min(rawDt,0.05);last=t;update(dt);requestAnimationFrame(loop);}
 AS.start();
 requestAnimationFrame(loop);
 })();
