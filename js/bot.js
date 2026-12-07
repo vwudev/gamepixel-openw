@@ -5,7 +5,6 @@
 'use strict';
 const PW=window.PW=window.PW||{};
 
-// Curated name generator pools so every bot creates a distinct, natural pixel-RPG adventurer name
 const NAME_PREFIXES=[
   'Kael','Lyra','Rowan','Talia','Bram','Sora','Milo','Pippa','Orion','Wren',
   'Cedric','Nova','Finn','Iris','Jasper','Hazel','Leo','Mira','Theo','Freya',
@@ -42,7 +41,6 @@ class BotManager{
   constructor(){
     this.bots=[];
     this.seedCounter=9001;
-    this.panelOpen=false;
   }
 
   generateUniqueName(rng,taken){
@@ -67,7 +65,6 @@ class BotManager{
     const taken=new Set();
     if(playerName)taken.add(String(playerName).trim().toLowerCase());
 
-    // Distributed starting anchors across village & roads
     const spawnSpots=[
       {x:46.5,y:52.0,lake:'west'},
       {x:53.5,y:52.0,lake:'east'},
@@ -82,7 +79,7 @@ class BotManager{
       const spot=spawnSpots[i%spawnSpots.length];
       const name=this.generateUniqueName(rng,taken);
       const shirtIdx=i%SHIRT_ACCENTS.length;
-      const startStage=i%3; // Stagger initial quest stages so bots immediately populate all world activities
+      const startStage=i%3;
       this.bots.push({
         id:i,
         name,
@@ -95,14 +92,13 @@ class BotManager{
         animId:'player_idle',
         animT0:0,
         preferredLake:spot.lake,
-        questStage:startStage, // 0: Talk Elder, 1: Gather Wood/Berries, 2: Mine Crystals & Shrine, 3: Report Elder, 4: Lake Fishing, 5: Free Roam
+        questStage:startStage,
         inv:{wood:startStage>=2?3:0,stone:2,berries:startStage>=2?2:0,crystal:0,fish:0},
         tools:{axe:startStage>=2,pick:startStage>=2,rod:startStage>=4},
-        state:'THINK', // THINK | MOVE | ACTION | FISHING | CHAT
+        state:'THINK',
         stateTimer:0.3+rng()*1.2,
         actionDur:1.5,
         actionKind:null,
-        targetPos:null,
         targetObj:null,
         waypoints:[],
         bubble:'',
@@ -124,30 +120,29 @@ class BotManager{
     bot.bubbleTimer=dur;
   }
 
-  // Compute safe bridge-routed waypoints so bots never get stuck across rivers or lake channels
   planRoute(bot,tx,ty){
     const pts=[];
     let cx=bot.x,cy=bot.y;
 
-    // 1. Check West Lake Causeway (x ~ 30.5, y = 50)
+    // 1. West Lake Causeway (x ~ 30.2, y = 50.0)
     if((cx<29.0&&tx>32.5)||(cx>32.5&&tx<29.0)){
       if(cx<29.0){pts.push({x:26.5,y:50.0},{x:34.5,y:50.0});cx=34.5;cy=50.0;}
       else{pts.push({x:34.5,y:50.0},{x:26.5,y:50.0});cx=26.5;cy=50.0;}
     }
 
-    // 2. Check East Lake Causeway (x ~ 69.5, y = 50)
+    // 2. East Lake Causeway (x ~ 69.8, y = 50.0)
     if((cx<67.5&&tx>71.5)||(cx>71.5&&tx<67.5)){
       if(cx<67.5){pts.push({x:65.5,y:50.0},{x:73.5,y:50.0});cx=73.5;cy=50.0;}
       else{pts.push({x:73.5,y:50.0},{x:65.5,y:50.0});cx=65.5;cy=50.0;}
     }
 
-    // 3. Check Northeast Brook Bridge (x ~ 74.0, y = 33.0)
+    // 3. Northeast Brook Bridge (x = 74.0, y = 33.0)
     if(cy<44&&ty<44&&((cx<72.0&&tx>76.0)||(cx>76.0&&tx<72.0))){
       if(cx<72.0){pts.push({x:70.5,y:33.0},{x:77.5,y:33.0});cx=77.5;cy=33.0;}
       else{pts.push({x:77.5,y:33.0},{x:70.5,y:33.0});cx=70.5;cy=33.0;}
     }
 
-    // 4. Check South Main River Bridge (x = 50.0, y = 66.0)
+    // 4. South Main River Bridge (x = 50.0, y = 66.0)
     if((cy<64.2&&ty>67.8)||(cy>67.8&&ty<64.2)){
       if(cy<64.2){pts.push({x:50.0,y:62.2},{x:50.0,y:69.8});cx=50.0;cy=69.8;}
       else{pts.push({x:50.0,y:69.8},{x:50.0,y:62.2});cx=50.0;cy=62.2;}
@@ -159,6 +154,7 @@ class BotManager{
 
   findNearestResource(bot,kind){
     const api=PW.worldApi;
+    if(!api||!api.resources)return null;
     let best=null,bestD=Infinity;
     for(const r of api.resources){
       if(r.kind!==kind||r.charges<=0)continue;
@@ -172,7 +168,6 @@ class BotManager{
     const api=PW.worldApi;
     if(!api)return;
 
-    // Stage 0: Visit Elder Moss in Central Village
     if(bot.questStage===0){
       bot.status='Seeking Elder Moss';
       bot.targetObj=api.npc;
@@ -181,7 +176,6 @@ class BotManager{
       return;
     }
 
-    // Stage 1: Gather 3 Wood + 2 Berries for Elder Moss
     if(bot.questStage===1){
       if(bot.inv.wood<3){
         const tree=this.findNearestResource(bot,'tree');
@@ -203,7 +197,6 @@ class BotManager{
           return;
         }
       }
-      // Turn in supplies to Elder Moss
       bot.status='Turning in Quest';
       bot.targetObj=api.npc;
       this.planRoute(bot,api.npc.x+1.3,api.npc.y+0.8);
@@ -211,7 +204,6 @@ class BotManager{
       return;
     }
 
-    // Stage 2: Cross South Bridge to mine 2 Crystals, then offer at Northern Shrine
     if(bot.questStage===2){
       if(bot.inv.crystal<2){
         const cry=this.findNearestResource(bot,'crystal');
@@ -230,7 +222,6 @@ class BotManager{
       return;
     }
 
-    // Stage 3: Report Shrine awakening back to Elder Moss
     if(bot.questStage===3){
       bot.status='Reporting to Elder';
       bot.targetObj=api.npc;
@@ -239,7 +230,6 @@ class BotManager{
       return;
     }
 
-    // Stage 4 & 5: Go Fish at Twin Lakes or Gather/Explore
     const doFish=bot.questStage===4||bot.rng()<0.55;
     if(doFish){
       const spots=bot.preferredLake==='west'
@@ -253,7 +243,6 @@ class BotManager{
       return;
     }
 
-    // Secondary gathering/patrol activity
     const kinds=['tree','rock','bush'];
     const k=kinds[Math.floor(bot.rng()*kinds.length)];
     const res=this.findNearestResource(bot,k);
@@ -319,7 +308,6 @@ class BotManager{
       return;
     }
 
-    // Resource node (tree, rock, bush, crystal)
     if(t.charges>0){
       bot.state='ACTION';
       bot.actionKind=t.kind;
@@ -416,7 +404,6 @@ class BotManager{
         let nx=bot.x+(dx/dist)*speed;
         let ny=bot.y+(dy/dist)*speed;
 
-        // Avoid walking through the human player
         if(pl&&Math.hypot(nx-pl.x,ny-pl.y)<1.05){
           nx=bot.x-(dy/dist)*speed*0.8;
           ny=bot.y+(dx/dist)*speed*0.8;
@@ -426,7 +413,6 @@ class BotManager{
           if(!api.blockedAt(nx,bot.y))ny=bot.y;
           else if(!api.blockedAt(bot.x,ny))nx=bot.x;
           else{
-            // Sidestep perpendicular to clear corner
             const px=bot.x-(dy/dist)*speed;
             const py=bot.y+(dx/dist)*speed;
             if(!api.blockedAt(px,py)){nx=px;ny=py;}
@@ -439,12 +425,10 @@ class BotManager{
         bot.walk+=dt;
         bot.wphase+=dt;
 
-        // Screen-space facing direction
         const sx=(dx-dy),sy=(dx+dy);
         if(Math.abs(sy)>Math.abs(sx))bot.face=sy<0?'up':'down';
         else bot.face=sx<0?'left':'right';
 
-        // Stuck recovery check every 1.2s
         bot.stuckTimer+=dt;
         if(bot.stuckTimer>=1.2){
           if(Math.hypot(bot.x-bot.lastX,bot.y-bot.lastY)<0.22){
@@ -466,7 +450,6 @@ class BotManager{
 
     SP.shadow(ctx,p.x,p.y,14);
 
-    // Choose matching sprite animation state
     let id='player_idle',flip=bot.face==='left',vert=false;
     if(bot.state==='CHAT')id='player_greeting';
     else if(bot.state==='ACTION'){
@@ -483,7 +466,6 @@ class BotManager{
     const t=vert?bot.wphase:elapsed-bot.animT0;
 
     if(!SP.anim(ctx,id,t,p.x,p.y,{flip})){
-      // Fallback pixel character in bot's custom shirt color
       const cx=Math.round(p.x),b=Math.round(p.y),bob=bot.walk>0?Math.floor(elapsed*10)%2:0;
       ctx.fillStyle=bot.shirt.dark;
       ctx.fillRect(cx-4,b-13-bob,3,12);ctx.fillRect(cx+1,b-13+bob,3,12);
@@ -493,7 +475,6 @@ class BotManager{
       ctx.fillRect(cx-4,b-36-bob,8,9);
     }
 
-    // Fishing rod line when bot is fishing at the lake
     if(bot.state==='FISHING'&&bot.fishTarget){
       const bp=api.screenPos(bot.fishTarget.x,bot.fishTarget.y);
       const sx=p.x+(bot.face==='left'?-11:11),sy=p.y-26;
@@ -507,7 +488,6 @@ class BotManager{
       ctx.restore();
     }
 
-    // Overhead Adventurer Nameplate + Quest Stage Tag
     const nx=Math.round(p.x),ny=Math.round(p.y)-68;
     ctx.font='bold 9px ui-monospace,monospace';
     ctx.textAlign='center';
@@ -518,7 +498,6 @@ class BotManager{
     ctx.fillStyle=bot.shirt.badge;
     ctx.fillText(label,nx,ny);
 
-    // Speech / Action Bubble
     if(bot.bubble){
       const by=ny-13;
       const w=ctx.measureText(bot.bubble).width+10;
