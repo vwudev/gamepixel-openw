@@ -19,3 +19,9 @@
 ### Preserved (Zero Regression)
 - Kept `assets/atlas.js`, `js/assets.js`, `js/sprites.js`, and `js/audio.js` intact.
 - Preserved all P3/P4/P5 animations (`player_chop`, `player_mine`, `player_walk_up/down`, `tree_sway`, `bush_sway`, `deer_idle/walk`, `fireflies`), WebAudio synthesis, and checksum save compatibility (`SAVE_VERSION = 4`, backward-compatible with `v2`/`v3`).
+
+## P08e — Fishing, HUD & profile polish
+- Fixed sprite animation fallback when a fishing state asset is unavailable; strengthened asynchronous asset dimension validation for sprite sheets (width and required row height).
+- Reworked fishing feedback: visible underwater fish silhouettes, bobber shadow/ripple, face-aware rod placement, clearer bite prompt and a two-pull timing challenge.
+- Added a saved-character profile card to the title/index screen.
+- Added collapsible debug panel and fullscreen toggle; refreshed asset cache version.

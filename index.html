@@ -24,7 +24,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 
 /* Top-Left: Compact Status & Active Quest Tracker */
 #topLeft{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:6px;max-width:min(270px,56vw)}
-#debug{padding:5px 8px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:6px;font-size:10px;line-height:1.4;color:var(--cream);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+#debug{position:relative;padding:5px 8px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:6px;font-size:10px;line-height:1.4;color:var(--cream);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+#debug.collapsed #debugText,#debug.collapsed #hpWrap{display:none}
+#debugToggle{position:absolute;right:4px;top:3px;width:22px;height:20px;padding:0;border:1px solid var(--line);border-radius:4px;background:#273043;color:var(--cream);font:12px monospace;pointer-events:auto;cursor:pointer}
 #quest{padding:6px 8px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-left:3px solid var(--legendary);border-radius:6px;font-size:10px;line-height:1.4;color:var(--cream);box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:auto;cursor:pointer}
 #quest .q-head{display:flex;justify-content:space-between;color:var(--legendary);font-weight:bold;font-size:9px;margin-bottom:2px;letter-spacing:.4px}
 #quest .q-obj{display:flex;justify-content:space-between;gap:6px;font-size:10px;margin-top:2px}
@@ -43,6 +45,11 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 .topBtns{display:flex;gap:4px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
 .topBtns button{font:10px ui-monospace,monospace;color:var(--cream);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:5px 7px;cursor:pointer}
 .topBtns button:hover{border-color:var(--green);background:#22283a}
+#fullscreenBtn{font-size:12px}
+.profileCard{display:flex;align-items:center;gap:10px;padding:9px;margin:8px 0 12px;border:1px solid var(--line);border-radius:7px;background:#1a2231}
+.profileAvatar{width:54px;height:54px;display:grid;place-items:center;border:2px solid var(--green);border-radius:7px;background:#273b32;font-size:27px}
+.profileMeta{min-width:0;flex:1}.profileMeta b{display:block;font-size:13px;overflow-wrap:anywhere}.profileMeta small{display:block;color:#9aa0a8;font-size:10px;margin-top:4px;line-height:1.5}
+.fishHint{color:#7dd3fc;font-size:10px;line-height:1.5;margin-top:6px}
 
 /* Prompts & Progress */
 #prompt{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);padding:6px 14px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--rare);border-radius:14px;font-size:12px;display:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.45)}
@@ -136,6 +143,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 <div id="hud">
   <div id="topLeft">
     <div id="debug">
+      <button id="debugToggle" type="button" aria-label="Thu gọn thông tin debug" title="Thu gọn / mở rộng">−</button>
       <div id="debugText">PIXEL WORLD P08 · LOADING…</div>
       <div id="hpWrap"><div id="hpBar"><div id="hpFill"></div></div><span id="hpText">HP 100/100</span></div>
     </div>
@@ -151,6 +159,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
       <button id="botsBtn" type="button">🤖 Bots (6)</button>
       <button id="questBtn" type="button">📜 Quests</button>
       <button id="menuBtn" type="button">☰ Menu</button>
+      <button id="fullscreenBtn" type="button" aria-label="Toàn màn hình" title="Toàn màn hình">⛶</button>
     </div>
   </div>
 
@@ -215,6 +224,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 
   <div id="title" class="overlay"><div class="panel">
     <h2>PIXEL WORLD</h2><div class="sub">Static web edition · P08</div>
+    <div id="indexProfile" class="profileCard" hidden><div class="profileAvatar" id="indexAvatar">🧑🏻‍🌾</div><div class="profileMeta"><b id="indexName">Traveler</b><small id="indexStats">Chưa có dữ liệu nhân vật</small></div></div>
     <div id="titleMain">
       <button id="btnContinue" class="primary" type="button" hidden>Continue</button>
       <div id="continueInfo" class="note" hidden></div>
@@ -235,12 +245,12 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
   <input type="file" id="fileIn" accept=".json,application/json" hidden>
   <div id="help">WASD: Move · E/Space: Act/Fish · 1-8: Hotbar · I: Bag · Q: Quests · B: Bots · Esc: Menu</div>
 </div>
-<script src="assets/atlas.js?v=p08d"></script>
-<script src="js/assets.js?v=p08d"></script>
-<script src="js/sprites.js?v=p08d"></script>
-<script src="js/audio.js?v=p08d"></script>
-<script src="js/bot.js?v=p08d"></script>
-<script src="js/dungeon.js?v=p08d"></script>
-<script src="js/game.js?v=p08d"></script>
+<script src="assets/atlas.js?v=p08e"></script>
+<script src="js/assets.js?v=p08e"></script>
+<script src="js/sprites.js?v=p08e"></script>
+<script src="js/audio.js?v=p08e"></script>
+<script src="js/bot.js?v=p08e"></script>
+<script src="js/dungeon.js?v=p08e"></script>
+<script src="js/game.js?v=p08e"></script>
 </body>
 </html>
