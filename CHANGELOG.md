@@ -25,3 +25,10 @@
 - Reworked fishing feedback: visible underwater fish silhouettes, bobber shadow/ripple, face-aware rod placement, clearer bite prompt and a two-pull timing challenge.
 - Added a saved-character profile card to the title/index screen.
 - Added collapsible debug panel and fullscreen toggle; refreshed asset cache version.
+
+
+## P08f – Fishing sprite-sheet synchronization
+- Declared exact fishing sheet geometry (4500×1344; 25×8 cells; 180×168 px per frame) in both the fishing manifest and runtime atlas.
+- Added asynchronous asset validation for both width and height, frame-grid bounds, and exact declared sheet dimensions.
+- Hardened animation frame extraction against out-of-bounds source rectangles.
+- Removed the duplicate hand-drawn fishing rod; recalibrated the dynamic line extension from measured fishing-frame tip coordinates and added an underwater shadow.
