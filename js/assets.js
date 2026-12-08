@@ -6,19 +6,26 @@
 'use strict';
 const PW=window.PW=window.PW||{};
 const atlas=window.PW_ATLAS||{stills:{},anims:{}};
-const A={atlas,images:{},failed:[],total:0,done:0,ready:false,base:'assets/'};
+const A={_srcs:{},atlas,images:{},failed:[],total:0,done:0,ready:false,base:'assets/'};
 function load(id,entry){
   A.total++;
-  return new Promise(res=>{
+  // one Image per file: several anims may share one sheet (e.g. fishing/chr001_fishing.png)
+  let p=A._srcs[entry.src];
+  if(!p){p=A._srcs[entry.src]=new Promise(res=>{
     const im=new Image();
-    im.onload=()=>{
+    im.onload=()=>res(im);
+    im.onerror=()=>res(null);
+    im.src=A.base+entry.src;
+  });}
+  return p.then(im=>{
+    if(!im){A.failed.push(id);console.warn('[assets] failed to load',id,entry.src);}
+    else{
       // validate: decoded size must match what the atlas promises, otherwise treat as invalid
       const w=entry.fw?entry.fw*Math.min(entry.n,entry.cols):entry.w;
       if(!im.naturalWidth||(entry.fw?im.naturalWidth<w:im.naturalWidth!==entry.w)){A.failed.push(id+' (size mismatch)');console.warn('[assets] invalid size',id);}
       else A.images[id]=im;
-      A.done++;res();};
-    im.onerror=()=>{A.failed.push(id);A.done++;console.warn('[assets] failed to load',id,entry.src);res();};
-    im.src=A.base+entry.src;
+    }
+    A.done++;
   });
 }
 A.start=function(){

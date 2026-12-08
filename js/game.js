@@ -499,6 +499,15 @@ const ONCE_FPS_MIN=10,ONCE_FPS_MAX=24,SPRINT_ANIM_RATE=1.5,ACTION_ANIM={tree:'pl
 function playerAnim(){
   const a=player.action,vert=player.face==='up'||player.face==='down',o={flip:player.face==='left'};let id;
   if(player.dialogue)id='player_greeting';
+  else if(fishing.state!=='IDLE'&&AS.anim('player_fish_idle')){
+    // P8.1: fishing animations (single sheet assets/fishing/chr001_fishing.png)
+    const st=fishing.state;
+    o.flip=screenPos(fishing.bobber.x,fishing.bobber.y).x<screenPos(player.x,player.y).x;
+    if(st==='CAST'){id='player_fish_cast';o.once=true;o.t=Math.max(0,CAST_TIME-fishing.timer);o.fps=AS.anim(id).e.n/CAST_TIME;}
+    else if(st==='WAIT')id='player_fish_wait';
+    else if(st==='BITE')id='player_fish_reel';
+    else id='player_fish_idle';
+  }
   else if(a){
     id=a.anim&&AS.anim(a.anim)?a.anim:'player_gathering';
     if(id===a.anim){
@@ -603,6 +612,7 @@ function rollFish(){
   return FISH_TABLE[0];
 }
 
+const CAST_TIME=1.2;
 const fishing={state:'IDLE',timer:0,bobber:{x:0,y:0},ripple:0};
 
 function facingWaterSpot(){
@@ -633,7 +643,7 @@ function castFishing(){
     return true;
   }
   fishing.state='CAST';
-  fishing.timer=0.45;
+  fishing.timer=CAST_TIME;
   fishing.bobber={x:spot.x,y:spot.y};
   fishing.ripple=0;
   player.walk=0;

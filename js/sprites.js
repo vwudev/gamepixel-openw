@@ -24,7 +24,7 @@ S.frame=function(id,t,fps){const a=A.anim(id);if(!a)return null;const e=a.e,r=fp
   const i=k%e.n;return {a,i:i<0?i+e.n:i};};
 S.anim=function(ctx,id,t,x,y,o){
   const f=S.frame(id,t+((o&&o.phase)||0),o&&o.fps);if(!f)return false;o=o||{};
-  const e=f.a.e,k=(o.scale||1)/e.scale,col=f.i%e.cols,row=(f.i/e.cols)|0;
+  const e=f.a.e,k=(o.scale||1)/e.scale,col=f.i%e.cols,row=((f.i/e.cols)|0)+(e.row0||0);
   let alpha=o.alpha==null?1:o.alpha;
   if(e.fade){const d=Math.min(f.i,e.n-1-f.i);if(d<e.fade)alpha*=(d+1)/(e.fade+1);}
   ctx.save();ctx.globalAlpha=alpha;if(e.blend==='add')ctx.globalCompositeOperation='lighter';
