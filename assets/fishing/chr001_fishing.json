@@ -1,1 +1,32 @@
-
+{
+  "src": "fishing/chr001_fishing.png",
+  "fw": 180,
+  "fh": 168,
+  "cols": 25,
+  "fps": 10,
+  "scale": 1,
+  "ax": 90,
+  "ay": 164,
+  "sheet": [
+    4500,
+    1344
+  ],
+  "anims": {
+    "fishing_idle": {
+      "n": 40,
+      "row0": 0
+    },
+    "casting": {
+      "n": 40,
+      "row0": 2
+    },
+    "waiting": {
+      "n": 50,
+      "row0": 4
+    },
+    "reeling": {
+      "n": 50,
+      "row0": 6
+    }
+  }
+}
