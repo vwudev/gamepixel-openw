@@ -503,10 +503,13 @@ function playerAnim(){
     // P8.1: fishing animations (single sheet assets/fishing/chr001_fishing.png)
     const st=fishing.state;
     o.flip=screenPos(fishing.bobber.x,fishing.bobber.y).x<screenPos(player.x,player.y).x;
-    if(st==='CAST'){id='player_fish_cast';o.once=true;o.t=Math.max(0,CAST_TIME-fishing.timer);o.fps=AS.anim(id).e.n/CAST_TIME;}
+    if(st==='CAST'){id='player_fish_cast';o.once=true;o.t=Math.max(0,CAST_TIME-fishing.timer);}
     else if(st==='WAIT')id='player_fish_wait';
     else if(st==='BITE')id='player_fish_reel';
     else id='player_fish_idle';
+    const fishAnim=AS.anim(id);
+    if(!fishAnim){id='player_idle';o.once=false;}
+    else if(st==='CAST')o.fps=fishAnim.e.n/CAST_TIME;
   }
   else if(a){
     id=a.anim&&AS.anim(a.anim)?a.anim:'player_gathering';
@@ -613,7 +616,7 @@ function rollFish(){
 }
 
 const CAST_TIME=1.2;
-const fishing={state:'IDLE',timer:0,bobber:{x:0,y:0},ripple:0};
+const fishing={state:'IDLE',timer:0,bobber:{x:0,y:0},ripple:0,window:0,progress:0,target:0.5,difficulty:1,fishShadow:0,misses:0};
 
 function facingWaterSpot(){
   const dirs={
@@ -645,7 +648,9 @@ function castFishing(){
   fishing.state='CAST';
   fishing.timer=CAST_TIME;
   fishing.bobber={x:spot.x,y:spot.y};
-  fishing.ripple=0;
+  fishing.ripple=0;fishing.progress=0;fishing.window=0;fishing.misses=0;
+  // Fish silhouettes move beneath the surface while the line is waiting.
+  fishing.fishShadow=0.35+Math.random()*0.55;
   player.walk=0;
   AU.sfx('rustle');
   toast('Casting fishing line…',1400);
@@ -654,6 +659,14 @@ function castFishing(){
 
 function reelFishing(){
   if(fishing.state==='BITE'){
+    // A short timing challenge replaces the old single reflex check.
+    if(fishing.progress<0.5){
+      fishing.progress=0.5;
+      fishing.target=Math.max(0.08,Math.min(0.92,fishing.target+(Math.random()-.5)*.34));
+      fishing.timer=1.8;
+      toast('Good pull! Keep the line steady — tap PULL again!',1500);
+      return;
+    }
     const caught=rollFish();
     fishing.state='CATCH';
     fishing.timer=0.55;
@@ -676,7 +689,7 @@ function reelFishing(){
 
 function cancelFishing(msg){
   fishing.state='IDLE';
-  fishing.timer=0;
+  fishing.timer=0;fishing.progress=0;fishing.window=0;fishing.fishShadow=0;
   const actBtn=$('act');
   if(actBtn){actBtn.classList.remove('bite');actBtn.textContent='ACT';}
   if(msg){toast(msg,1800,true);AU.sfx('error');}
@@ -693,12 +706,14 @@ function updateFishing(dt){
 
   if(fishing.state==='CAST'&&fishing.timer<=0){
     fishing.state='WAIT';
-    fishing.timer=2.0+Math.random()*3.0;
+    fishing.timer=3.5+Math.random()*5.5;
+    fishing.fishShadow=0.55+Math.random()*0.4;
   }else if(fishing.state==='WAIT'&&fishing.timer<=0){
     fishing.state='BITE';
-    fishing.timer=1.8;
+    fishing.timer=2.8;fishing.window=2.8;fishing.progress=0;fishing.target=0.35+Math.random()*.3;
     AU.sfx('quest');
     if(actBtn){actBtn.classList.add('bite');actBtn.textContent='PULL!';}
+    toast('Cá cắn câu! Nhấn PULL 2 lần để ghì dây!',2200);
   }else if(fishing.state==='BITE'&&fishing.timer<=0){
     cancelFishing('The fish got away!');
   }else if(fishing.state==='CATCH'&&fishing.timer<=0){
@@ -711,7 +726,8 @@ function drawFishing(){
   if(fishing.state==='IDLE')return;
   const pp=screenPos(player.x,player.y);
   const bp=screenPos(fishing.bobber.x,fishing.bobber.y);
-  const rodX=pp.x+(player.face==='left'?-12:12),rodY=pp.y-28;
+  const rodOffset={up:[0,-34],down:[0,-18],left:[-17,-27],right:[17,-27]}[player.face]||[12,-27];
+  const rodX=pp.x+rodOffset[0],rodY=pp.y+rodOffset[1];
 
   ctx.save();
   ctx.strokeStyle='#a16207';ctx.lineWidth=2.5;
@@ -724,17 +740,28 @@ function drawFishing(){
   ctx.quadraticCurveTo((rodX+bp.x)*0.5,Math.max(rodY,bp.y)+sag,bp.x,bp.y);
   ctx.stroke();
 
+  // Visible fish shadow under the water surface; fades during cast/catch.
+  if(fishing.state==='WAIT'||fishing.state==='BITE'){
+    const pulse=.72+.18*Math.sin(elapsed*5),sx=bp.x+Math.sin(elapsed*1.4)*9,sy=bp.y+7+Math.cos(elapsed*1.8)*3;
+    ctx.save();ctx.globalAlpha=(fishing.state==='BITE'?.68:.34)*pulse;ctx.fillStyle='#082f49';
+    ctx.beginPath();ctx.ellipse(sx,sy,9+(fishing.state==='BITE'?3:0),3.5,Math.sin(elapsed)*.12,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#164e63';ctx.beginPath();ctx.moveTo(sx+7,sy);ctx.lineTo(sx+13,sy-4);ctx.lineTo(sx+13,sy+4);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#7dd3fc';ctx.fillRect(Math.round(sx-5),Math.round(sy-1),2,1);ctx.restore();
+  }
   const r1=((fishing.ripple%1)*16)+4;
   ctx.strokeStyle=fishing.state==='BITE'?'rgba(254,240,138,0.85)':'rgba(224,242,254,0.55)';
   ctx.lineWidth=1.4;
   ctx.beginPath();ctx.ellipse(bp.x,bp.y,r1,r1*0.5,0,0,Math.PI*2);ctx.stroke();
 
   const bobY=bp.y+(fishing.state==='BITE'?Math.sin(elapsed*28)*3:Math.sin(elapsed*4)*1.5);
+  ctx.fillStyle='#0f172a';ctx.beginPath();ctx.ellipse(bp.x,bobY+2,5,2,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,Math.PI,0);ctx.fill();
   ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,0,Math.PI);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(bp.x,bp.y-1);ctx.lineTo(bp.x,bp.y+7);ctx.stroke();
 
   if(fishing.state==='BITE'){
     const ay=Math.round(pp.y)-64;
+    const barW=54,barX=bp.x-barW/2,barY=bp.y+18;ctx.fillStyle='rgba(15,23,42,.85)';ctx.fillRect(barX,barY,barW,5);ctx.fillStyle='#22c55e';ctx.fillRect(barX,barY,barW*fishing.progress,5);ctx.strokeStyle='#e2e8f0';ctx.strokeRect(barX,barY,barW,5);
     ctx.fillStyle='#f59e0b';ctx.strokeStyle='#121621';ctx.lineWidth=3;
     ctx.font='bold 18px ui-monospace,monospace';ctx.textAlign='center';
     ctx.strokeText('!',Math.round(pp.x),ay);ctx.fillText('!',Math.round(pp.x),ay);
@@ -1657,6 +1684,8 @@ function toggleMenu(){menuOpen?closeMenu():openMenu();}
 function showTitleMain(){
   const a=loadAutosave();
   $('titleMain').hidden=false;$('titleCreate').hidden=true;
+  const card=$('indexProfile');card.hidden=!a;
+  if(a){$('indexName').textContent=a.profile.name;$('indexAvatar').textContent='🧑🏻‍🌾';$('indexAvatar').style.borderColor=(SHIRTS[a.profile.shirt]||SHIRTS[0]).main;$('indexStats').textContent=`${fmtDur(a.stats.playSeconds)} đã chơi · ${a.stats.fishCaught||0} cá · ${a.stats.rareFishCaught||0} cá hiếm`;}
   $('btnContinue').hidden=!a;$('continueInfo').hidden=!a;
   if(a)$('continueInfo').textContent=`${a.profile.name} · played ${fmtDur(a.stats.playSeconds)} · saved ${ago(a.savedAt)}`;
 }
@@ -1698,6 +1727,9 @@ $('btnStart').addEventListener('click',finishCreate);
 $('btnBack').addEventListener('click',showTitleMain);
 $('nameIn').addEventListener('keydown',e=>{if(e.key==='Enter')finishCreate();});
 $('menuBtn').addEventListener('click',toggleMenu);
+$('debugToggle').addEventListener('click',()=>{const d=$('debug'),c=d.classList.toggle('collapsed');$('debugToggle').textContent=c?'＋':'−';$('debugToggle').setAttribute('aria-label',c?'Mở rộng thông tin debug':'Thu gọn thông tin debug');});
+$('fullscreenBtn').addEventListener('click',async()=>{try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen();$('fullscreenBtn').textContent='⤢';}else{await document.exitFullscreen();$('fullscreenBtn').textContent='⛶';}}catch(e){toast('Thiết bị hoặc trình duyệt không hỗ trợ toàn màn hình.',2200,true);}});
+document.addEventListener('fullscreenchange',()=>{$('fullscreenBtn').textContent=document.fullscreenElement?'⤢':'⛶';});
 $('btnSaveFile').addEventListener('click',downloadSave);
 $('btnLoadFile').addEventListener('click',()=>$('fileIn').click());
 $('btnClose').addEventListener('click',closeMenu);

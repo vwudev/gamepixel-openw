@@ -22,7 +22,10 @@ function load(id,entry){
     else{
       // validate: decoded size must match what the atlas promises, otherwise treat as invalid
       const w=entry.fw?entry.fw*Math.min(entry.n,entry.cols):entry.w;
-      if(!im.naturalWidth||(entry.fw?im.naturalWidth<w:im.naturalWidth!==entry.w)){A.failed.push(id+' (size mismatch)');console.warn('[assets] invalid size',id);}
+      const rows=entry.fw?Math.ceil(((entry.row0||0)*entry.cols+entry.n)/entry.cols):0;
+      const minH=entry.fw?rows*entry.fh:entry.h;
+      const valid=entry.fw?(im.naturalWidth>=w&&im.naturalHeight>=minH):(im.naturalWidth===entry.w&&im.naturalHeight===entry.h);
+      if(!im.naturalWidth||!im.naturalHeight||!valid){A.failed.push(id+' (size mismatch)');console.warn('[assets] invalid dimensions',id,{actual:[im.naturalWidth,im.naturalHeight],expectedAtLeast:[w,minH]});}
       else A.images[id]=im;
     }
     A.done++;
