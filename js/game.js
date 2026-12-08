@@ -88,7 +88,7 @@ let npc={x:52,y:50,name:'Elder Moss',lines:[
 let anglerNpc={x:33.5,y:48.5,name:'Angler Finn',lines:[
   'Ahoy! The West and East lakes teem with 9 species of fish.',
   'Craft a Fishing Rod at the village campfire (2 Wood + 1 Stone), face the shoreline, and press E or Space to cast!',
-  'Watch for the [!] alert and rippling water, then reel in within 1.8 seconds!'
+  'When a fish bites, keep the marker in the green zone and reel it in!'
 ]};
 
 let structs=[],deer=[],fx=[],flies=[],waterTiles=[],minimapCache=null;
@@ -497,20 +497,10 @@ function drawCrystal(o){
 
 const ONCE_FPS_MIN=10,ONCE_FPS_MAX=24,SPRINT_ANIM_RATE=1.5,ACTION_ANIM={tree:'player_chop',rock:'player_mine',crystal:'player_mine'};
 function playerAnim(){
+  const fishAnim=PW.fishing&&PW.fishing.system?PW.fishing.system.getAtlasAnim(player):null;
+  if(fishAnim)return fishAnim;
   const a=player.action,vert=player.face==='up'||player.face==='down',o={flip:player.face==='left'};let id;
   if(player.dialogue)id='player_greeting';
-  else if(fishing.state!=='IDLE'&&AS.anim('player_fish_idle')){
-    // P8.1: fishing animations (single sheet assets/fishing/chr001_fishing.png)
-    const st=fishing.state;
-    o.flip=screenPos(fishing.bobber.x,fishing.bobber.y).x<screenPos(player.x,player.y).x;
-    if(st==='CAST'){id='player_fish_cast';o.once=true;o.t=Math.max(0,CAST_TIME-fishing.timer);}
-    else if(st==='WAIT')id='player_fish_wait';
-    else if(st==='BITE'||st==='CATCH')id='player_fish_reel';
-    else id='player_fish_idle';
-    const fishAnim=AS.anim(id);
-    if(!fishAnim){id='player_idle';o.once=false;}
-    else if(st==='CAST')o.fps=fishAnim.e.n/CAST_TIME;
-  }
   else if(a){
     id=a.anim&&AS.anim(a.anim)?a.anim:'player_gathering';
     if(id===a.anim){
@@ -526,7 +516,7 @@ function drawPlayer(){
   const p=screenPos(player.x,player.y),pa=playerAnim(),id=pa.id;SP.shadow(ctx,p.x,p.y,15);
   if(id!==player.animId){player.animId=id;player.animT0=elapsed;}
   const t=pa.once?pa.t:pa.vert?(player.wphase||0):elapsed-player.animT0;
-  if(!SP.anim(ctx,id,t,p.x,p.y,{flip:pa.flip,fps:pa.once?pa.fps:undefined})){
+  if(!SP.anim(ctx,id,t,p.x,p.y,{flip:pa.flip,fps:pa.fps})){
     const sh=SHIRTS[game.profile.shirt]||SHIRTS[0];
     character(player.x,player.y,player.face,player.walk>0,sh.main,sh.dark);
   }
@@ -593,218 +583,38 @@ function vignette(){
 }
 const onScreen=(x,y)=>{const p=screenPos(x,y);return p.x>-260&&p.x<W+260&&p.y>-90&&p.y<H+380;};
 
-// 5. FISHING SYSTEM (3 TIERS, 9 FISH, 4 STATES: CAST -> WAIT -> BITE -> CATCH)
-const FISH_TABLE=[
-  {id:'fish_minnow',name:'Silver Minnow',tier:'Common',rarity:'common',weight:20,icon:'🐟'},
-  {id:'fish_carp',name:'River Carp',tier:'Common',rarity:'common',weight:18,icon:'🐠'},
-  {id:'fish_perch',name:'Golden Perch',tier:'Common',rarity:'common',weight:12,icon:'🐡'},
-  {id:'fish_catfish',name:'Mud Catfish',tier:'Common',rarity:'common',weight:10,icon:'🐋'},
-  {id:'fish_trout',name:'Brook Trout',tier:'Rare',rarity:'rare',weight:13,icon:'🦈'},
-  {id:'fish_eel',name:'Electric Eel',tier:'Rare',rarity:'rare',weight:10,icon:'🐍'},
-  {id:'fish_koi',name:'Sunburst Koi',tier:'Rare',rarity:'rare',weight:7,icon:'🎏'},
-  {id:'fish_crystal',name:'Crystal Pike',tier:'Legendary',rarity:'legendary',weight:7,icon:'💎'},
-  {id:'fish_spirit',name:'Spirit Leviathan',tier:'Legendary',rarity:'legendary',weight:3,icon:'🐉'}
-];
-
-function rollFish(){
-  let r=Math.random()*100;
-  for(const f of FISH_TABLE){
-    r-=f.weight;
-    if(r<=0)return f;
-  }
-  return FISH_TABLE[0];
-}
-
-const CAST_TIME=1.2;
-const fishing={state:'IDLE',timer:0,bobber:{x:0,y:0},ripple:0,window:0,progress:0,target:0.5,difficulty:1,fishShadow:0,misses:0};
-
-function facingWaterSpot(){
-  const dirs={
-    up:[{dx:0,dy:-1.6},{dx:-1.1,dy:-1.6},{dx:1.1,dy:-1.6},{dx:0,dy:-2.3}],
-    down:[{dx:0,dy:1.6},{dx:-1.1,dy:1.6},{dx:1.1,dy:1.6},{dx:0,dy:2.3}],
-    left:[{dx:-1.6,dy:0},{dx:-1.6,dy:-1.0},{dx:-1.6,dy:1.0},{dx:-2.3,dy:0}],
-    right:[{dx:1.6,dy:0},{dx:1.6,dy:-1.0},{dx:1.6,dy:1.0},{dx:2.3,dy:0}]
-  };
-  const list=dirs[player.face]||dirs.down;
-  for(const o of list){
-    const wx=player.x+o.dx,wy=player.y+o.dy;
-    if(inWater(wx,wy))return{x:wx,y:wy};
-  }
-  return null;
-}
+// 5. FISHING SYSTEM BRIDGE (js/fishing.js: Native 96x144 Sheets, Shadows & Fight Minigame)
+const FISH_TABLE=(PW.fishing&&PW.fishing.FISH_TABLE)||[];
+const fishSys=PW.fishing&&PW.fishing.system;
 
 function hasRod(){
   return (player.inventory.fishing_rod||0)>0||player.hotbar.includes('fishing_rod');
 }
 
+function facingWaterSpot(){
+  return fishSys?fishSys.getActiveSpot(player):null;
+}
+
 function castFishing(){
-  const spot=facingWaterSpot();
-  if(!spot)return false;
-  if(!hasRod()){
-    toast('Craft a Fishing Rod at the campfire first (2 Wood + 1 Stone)!',3200,true);
-    AU.sfx('error');
-    return true;
-  }
-  fishing.state='CAST';
-  fishing.timer=CAST_TIME;
-  fishing.bobber={x:spot.x,y:spot.y};
-  fishing.ripple=0;fishing.progress=0;fishing.window=0;fishing.misses=0;
-  // Fish silhouettes move beneath the surface while the line is waiting.
-  fishing.fishShadow=0.35+Math.random()*0.55;
-  player.walk=0;
-  AU.sfx('rustle');
-  toast('Casting fishing line…',1400);
-  return true;
+  return fishSys?fishSys.cast(player,hasRod()):false;
 }
 
 function reelFishing(){
-  if(fishing.state==='BITE'){
-    // A short timing challenge replaces the old single reflex check.
-    if(fishing.progress<0.5){
-      fishing.progress=0.5;
-      fishing.target=Math.max(0.08,Math.min(0.92,fishing.target+(Math.random()-.5)*.34));
-      fishing.timer=1.8;
-      toast('Good pull! Keep the line steady — tap PULL again!',1500);
-      return;
-    }
-    const caught=rollFish();
-    fishing.state='CATCH';
-    fishing.timer=0.55;
-    player.inventory[caught.id]=(player.inventory[caught.id]||0)+1;
-    addToHotbarIfSpace(caught.id);
-    game.stats.fishCaught=(game.stats.fishCaught||0)+1;
-    if(caught.rarity==='rare'||caught.rarity==='legendary'){
-      game.stats.rareFishCaught=(game.stats.rareFishCaught||0)+1;
-    }
-    fx.push({x:fishing.bobber.x,y:fishing.bobber.y,t:0,big:caught.rarity!=='common'});
-    AU.sfx(caught.rarity==='legendary'?'shrine':'pickup');
-    toast(`Caught [${caught.tier}] ${caught.icon} ${caught.name}!`,3200);
-    game.changed=true;
-    refreshBag();
-    autosave();
-  }else if(fishing.state==='WAIT'||fishing.state==='CAST'){
-    cancelFishing('Reeled in too early!');
-  }
+  if(fishSys)fishSys.pullAction();
 }
 
 function cancelFishing(msg){
-  fishing.state='IDLE';
-  fishing.timer=0;fishing.progress=0;fishing.window=0;fishing.fishShadow=0;
-  const actBtn=$('act');
-  if(actBtn){actBtn.classList.remove('bite');actBtn.textContent='ACT';}
-  if(msg){toast(msg,1800,true);AU.sfx('error');}
+  if(fishSys)fishSys.cancel(msg);
 }
 
 function updateFishing(dt){
-  const actBtn=$('act');
-  if(fishing.state==='IDLE'){
-    if(actBtn&&actBtn.classList.contains('bite')){actBtn.classList.remove('bite');actBtn.textContent='ACT';}
-    return;
-  }
-  fishing.timer-=dt;
-  fishing.ripple+=dt*3.5;
-
-  if(fishing.state==='CAST'&&fishing.timer<=0){
-    fishing.state='WAIT';
-    fishing.timer=3.5+Math.random()*5.5;
-    fishing.fishShadow=0.55+Math.random()*0.4;
-  }else if(fishing.state==='WAIT'&&fishing.timer<=0){
-    fishing.state='BITE';
-    fishing.timer=2.8;fishing.window=2.8;fishing.progress=0;fishing.target=0.35+Math.random()*.3;
-    AU.sfx('quest');
-    if(actBtn){actBtn.classList.add('bite');actBtn.textContent='PULL!';}
-    toast('Cá cắn câu! Nhấn PULL 2 lần để ghì dây!',2200);
-  }else if(fishing.state==='BITE'&&fishing.timer<=0){
-    cancelFishing('The fish got away!');
-  }else if(fishing.state==='CATCH'&&fishing.timer<=0){
-    fishing.state='IDLE';
-    if(actBtn){actBtn.classList.remove('bite');actBtn.textContent='ACT';}
-  }
+  if(fishSys)fishSys.update(dt,player);
 }
 
-// Fishing sheets are 96x144 cells with the same (48,140) foot anchor as
-// player_idle. Find the rod's outer pixel edge per frame instead of using the
-// obsolete 180x168 / 1.7x coordinates from the pre-normalized fishing atlas.
-const fishingTipCache=new WeakMap();
-function fishingRodTip(animId,frameIndex){
-  const a=AS.anim(animId);if(!a)return null;
-  const e=a.e,im=a.im;
-  let frames=fishingTipCache.get(im);
-  if(!frames){
-    const cv=document.createElement('canvas');cv.width=im.naturalWidth;cv.height=im.naturalHeight;
-    const c=cv.getContext('2d',{willReadFrequently:true});c.drawImage(im,0,0);
-    const pixels=c.getImageData(0,0,cv.width,cv.height).data;
-    frames=new Array(e.n);
-    for(let i=0;i<e.n;i++){
-      const ox=(i%e.cols)*e.fw,oy=((i/e.cols)|0)+(e.row0||0);
-      const y0=oy*e.fh+Math.floor(e.fh*.38),y1=oy*e.fh+Math.floor(e.fh*.94);
-      let minX=e.fw,maxX=-1,minY=0,maxY=0;
-      for(let y=y0;y<y1;y++)for(let x=0;x<e.fw;x++){
-        const p=(y*cv.width+ox+x)*4;
-        if(pixels[p+3]<96)continue;
-        if(x<minX){minX=x;minY=y-oy*e.fh;}
-        if(x>maxX){maxX=x;maxY=y-oy*e.fh;}
-      }
-      // The fishing rod is the part extending furthest sideways from the
-      // centered body; the opposite edge can be a shoulder/arm on some poses.
-      frames[i]=(e.ax-minX>maxX-e.ax)?{x:minX,y:minY}:{x:maxX,y:maxY};
-    }
-    fishingTipCache.set(im,frames);
-  }
-  return frames[frameIndex%frames.length]||null;
-}
 function drawFishing(){
-  if(fishing.state==='IDLE')return;
-  const pp=screenPos(player.x,player.y);
-  const bp=screenPos(fishing.bobber.x,fishing.bobber.y);
-  const animId=(fishing.state==='CAST')?'player_fish_cast':
-    (fishing.state==='WAIT')?'player_fish_wait':'player_fish_reel';
-  const pa=playerAnim();
-  const frameTime=pa.once?pa.t:Math.max(0,elapsed-(player.animT0||elapsed));
-  const animAsset=AS.anim(animId);
-  const frame=animAsset&&SP.frame(animId,frameTime,pa.once?pa.fps:undefined);
-  const tip=frame&&fishingRodTip(animId,frame.i);
-  const flip=bp.x<pp.x;
-  const scale=animAsset?1/(animAsset.e.scale||1):0;
-  if(tip&&animAsset){
-    const tipX=pp.x+(flip?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale;
-    const tipY=pp.y+(tip.y-animAsset.e.ay)*scale;
-    const tension=fishing.state==='BITE'||fishing.state==='CATCH';
-    const sag=tension?Math.sin(elapsed*20)*1.2:Math.min(18,Math.max(3,(bp.y-tipY)*.08))+Math.sin(elapsed*4)*1.5;
-    ctx.save();
-    ctx.lineCap='round';
-    ctx.strokeStyle='rgba(9,28,42,.55)';ctx.lineWidth=2.6;
-    ctx.beginPath();ctx.moveTo(tipX,tipY);
-    ctx.quadraticCurveTo((tipX+bp.x)*.5,Math.max(tipY,bp.y)+sag,bp.x,bp.y);ctx.stroke();
-    ctx.strokeStyle='rgba(244,248,255,.92)';ctx.lineWidth=1.05;
-    ctx.beginPath();ctx.moveTo(tipX,tipY);
-    ctx.quadraticCurveTo((tipX+bp.x)*.5,Math.max(tipY,bp.y)+sag,bp.x,bp.y);ctx.stroke();
-    ctx.restore();
-  }
-  // Subtle underwater fish shadow, kept below the bobber and ripple.
-  ctx.save();
-  ctx.globalAlpha=fishing.state==='BITE'?.30:.18;
-  const shadow=ctx.createRadialGradient(bp.x,bp.y+13,1,bp.x,bp.y+13,15);
-  shadow.addColorStop(0,'rgba(5,20,34,.75)');
-  shadow.addColorStop(1,'rgba(5,20,34,0)');
-  ctx.fillStyle=shadow;ctx.beginPath();ctx.ellipse(bp.x,bp.y+13,15,6,0,0,Math.PI*2);ctx.fill();
-  ctx.restore();
-
-  const r1=((fishing.ripple%1)*16)+4;
-  ctx.strokeStyle=fishing.state==='BITE'?'rgba(254,240,138,0.85)':'rgba(224,242,254,0.55)';
-  ctx.lineWidth=1.4;ctx.beginPath();ctx.ellipse(bp.x,bp.y,r1,r1*.5,0,0,Math.PI*2);ctx.stroke();
-
-  const bobY=bp.y+(fishing.state==='BITE'?Math.sin(elapsed*28)*3:Math.sin(elapsed*4)*1.5);
-  ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,Math.PI,0);ctx.fill();
-  ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,0,Math.PI);ctx.fill();
-
-  if(fishing.state==='BITE'){
-    const ay=Math.round(pp.y)-64;
-    ctx.fillStyle='#f59e0b';ctx.strokeStyle='#121621';ctx.lineWidth=3;
-    ctx.font='bold 18px ui-monospace,monospace';ctx.textAlign='center';
-    ctx.strokeText('!',Math.round(pp.x),ay);ctx.fillText('!',Math.round(pp.x),ay);
-    ctx.textAlign='left';
-  }
+  if(!fishSys)return;
+  fishSys.drawPreviewReticle(ctx,player,hasRod(),elapsed);
+  fishSys.drawWorldLineAndBobber(ctx,player,elapsed);
 }
 
 // 6. MINIMAP & MAIN DRAW LOOP
@@ -867,6 +677,7 @@ function draw(){
     }
 
     drawWater();
+    if(fishSys&&fishSys.shadows)fishSys.shadows.drawAll(ctx,elapsed);
     drawBridges();
 
     renderQueue.length=0;
@@ -940,6 +751,7 @@ addEventListener('keydown',e=>{
       else if(bagOpen)toggleBag();
       else if(questOpen)toggleQuestModal();
       else if(botsOpen)toggleBotsModal();
+      else if(fishRevOpen)toggleFishReviewModal();
       else toggleMenu();
     }
     return;
@@ -950,6 +762,7 @@ addEventListener('keydown',e=>{
   if(!e.repeat){
     if(k>='1'&&k<='8')selectSlot(parseInt(k,10)-1);
     if(k==='e'||k===' ')interact();
+    if(k==='r'&&fishSys&&fishSys.state==='IDLE')fishSys.cycleSpot(player);
     if(k==='i'||k==='tab')toggleBag();
     if(k==='q')toggleQuestModal();
     if(k==='b')toggleBotsModal();
@@ -984,8 +797,11 @@ function nearest(){
 
 function promptText(){
   if(PW.dungeon&&PW.dungeon.active)return PW.dungeon.DungeonManager.getPrompt(player);
-  if(fishing.state==='BITE')return'PULL! [E / Space]';
-  if(fishing.state==='WAIT'||fishing.state==='CAST')return'Waiting for bite…';
+  if(fishSys){
+    if(fishSys.state==='BITE')return'HOOK! [E / Space / Tap]';
+    if(fishSys.state==='FIGHT')return'PULL IN GREEN ZONE! [E / Space / Tap]';
+    if(fishSys.state==='WAIT'||fishSys.state==='CAST')return'Waiting for bite…';
+  }
   if(PW.dungeon&&PW.dungeon.GateManager){
     const g=PW.dungeon.GateManager.findNearestGate(player.x,player.y,46);
     if(g)return`Enter [${g.difficulty}] Gate`;
@@ -996,7 +812,7 @@ function promptText(){
     if(t.prompt)return t.prompt;
     return(t===npc||t===anglerNpc)?'Talk':t.kind==='tree'?'Chop tree':t.kind==='rock'?'Mine rock':t.kind==='crystal'?'Mine crystal':'Pick berries';
   }
-  if(facingWaterSpot())return hasRod()?'Cast Fishing Rod':'Shoreline (Craft Rod at Campfire)';
+  if(facingWaterSpot())return hasRod()?'Cast Fishing Rod [E] · [R] Aim':'Shoreline (Craft Rod at Campfire)';
   return'';
 }
 
@@ -1013,7 +829,7 @@ function interact(){
     PW.dungeon.DungeonManager.interact(player);
     return;
   }
-  if(fishing.state!=='IDLE'){reelFishing();return;}
+  if(fishSys&&fishSys.state!=='IDLE'){reelFishing();return;}
   if(player.action)return;
 
   if(PW.dungeon&&PW.dungeon.GateManager){
@@ -1087,9 +903,10 @@ function update(dt){
     const zn=inDng?`Dungeon [${PW.dungeon.DungeonManager.difficulty}]`:getZoneLabel(player.x,player.y);
     if(zn!==domCache.zone){$('zoneName').textContent=zn;domCache.zone=zn;}
     const dtEl=$('debugText');
-    if(dtEl)dtEl.textContent=`PIXEL WORLD P08 · ${zn.toUpperCase()} · (${Math.round(player.x)},${Math.round(player.y)}) · ${fps} FPS`;
+    if(dtEl)dtEl.textContent=`PIXEL WORLD P8.1 · ${zn.toUpperCase()} · (${Math.round(player.x)},${Math.round(player.y)}) · ${fps} FPS`;
     if(botsOpen)renderBotsModal();
   }
+  if(fishRevOpen&&fishSys)fishSys.renderReviewBoard($('fishReviewCanvas'),fishRevAnimIdx,elapsed);
 }
 
 function simulate(dt){
@@ -1110,7 +927,7 @@ function simulate(dt){
     const v=moveInput();
     if((Math.abs(v.x)+Math.abs(v.y))>0.05){
       if(player.action)player.action=null;
-      if(fishing.state!=='IDLE')cancelFishing(null);
+      if(fishSys&&fishSys.state!=='IDLE')cancelFishing(null);
     }
     if(player.action){
       player.action.time+=dt;
@@ -1266,22 +1083,34 @@ function addItem(id,qty=1){
   refreshBag();
 }
 
-let bagOpen=false,questOpen=false,botsOpen=false;
+let bagOpen=false,questOpen=false,botsOpen=false,fishRevOpen=false,fishRevAnimIdx=0;
 function toggleBag(){
   if(!game.started||menuOpen||craftOpen)return;
-  AU.sfx('ui');bagOpen=!bagOpen;questOpen=false;botsOpen=false;$('questModal').hidden=true;$('botsModal').hidden=true;
+  AU.sfx('ui');bagOpen=!bagOpen;questOpen=false;botsOpen=false;fishRevOpen=false;$('questModal').hidden=true;$('botsModal').hidden=true;$('fishReviewModal').hidden=true;
   $('inventory').style.display=bagOpen?'block':'none';refreshBag();
 }
 function toggleQuestModal(){
   if(!game.started||menuOpen||craftOpen)return;
-  AU.sfx('ui');questOpen=!questOpen;bagOpen=false;botsOpen=false;$('inventory').style.display='none';$('botsModal').hidden=true;
+  AU.sfx('ui');questOpen=!questOpen;bagOpen=false;botsOpen=false;fishRevOpen=false;$('inventory').style.display='none';$('botsModal').hidden=true;$('fishReviewModal').hidden=true;
   $('questModal').hidden=!questOpen;if(questOpen)renderQuestModal();
 }
 function toggleBotsModal(){
   if(!game.started||menuOpen||craftOpen)return;
-  AU.sfx('ui');botsOpen=!botsOpen;bagOpen=false;questOpen=false;$('inventory').style.display='none';$('questModal').hidden=true;
+  AU.sfx('ui');botsOpen=!botsOpen;bagOpen=false;questOpen=false;fishRevOpen=false;$('inventory').style.display='none';$('questModal').hidden=true;$('fishReviewModal').hidden=true;
   $('botsModal').hidden=!botsOpen;if(botsOpen)renderBotsModal();
 }
+function toggleFishReviewModal(){
+  if(!game.started||menuOpen||craftOpen)return;
+  AU.sfx('ui');fishRevOpen=!fishRevOpen;bagOpen=false;questOpen=false;botsOpen=false;
+  $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;
+  $('fishReviewModal').hidden=!fishRevOpen;
+  if(fishRevOpen){
+    const meta=$('fishReviewMeta');
+    if(meta)meta.innerHTML='<b>Native Atlas Sheets (4):</b> player_fish_idle, player_fish_cast, player_fish_wait, player_fish_reel (96×144 @ scale 2.304)<br><b>Shadow Classes (4):</b> Small (11px), Medium (16px), Large (23px), Rare (21px + Cyan Glow)';
+    if(fishSys)fishSys.renderReviewBoard($('fishReviewCanvas'),fishRevAnimIdx,elapsed);
+  }
+}
+
 function renderBotsModal(){
   const list=$('botsList');
   if(!list||!PW.bots)return;
@@ -1437,7 +1266,7 @@ function elderTalk(){
     if(Math.max(rareFishCount(),game.stats.rareFishCaught||0)>=1){
       return openDialogue(n,[
         'A Rare creature of the deep! The World Tree resonates with your spirit.',
-        'You have completed every trial in Pixel World P08. Explore the Rift Gates and 50x50 dungeons!'
+        'You have completed every trial in Pixel World P8.1. Explore the Rift Gates and 50x50 dungeons!'
       ],()=>{setQuest(6);AU.sfx('quest');});
     }
     return openDialogue(n,['The Shrine seeks the blessing of a Rare or Legendary fish from the lakes. Keep casting!']);
@@ -1521,6 +1350,10 @@ $('questBtn').addEventListener('click',toggleQuestModal);
 $('questCloseBtn').addEventListener('click',toggleQuestModal);
 $('botsBtn').addEventListener('click',toggleBotsModal);
 $('botsCloseBtn').addEventListener('click',toggleBotsModal);
+$('fishRevBtn').addEventListener('click',toggleFishReviewModal);
+$('fishRevCloseBtn').addEventListener('click',toggleFishReviewModal);
+$('fishRevAnimBtn').addEventListener('click',()=>{fishRevAnimIdx=(fishRevAnimIdx+1)%4;if(fishSys)fishSys.renderReviewBoard($('fishReviewCanvas'),fishRevAnimIdx,elapsed);});
+$('fhTrack').addEventListener('pointerdown',e=>{e.preventDefault();if(fishSys)fishSys.pullAction();});
 $('quest').addEventListener('click',toggleQuestModal);
 
 // 9. MOBILE TOUCH CONTROLS
@@ -1549,7 +1382,7 @@ const NAME_MAX=16,MAX_STACK=999999,MAX_OFFLINE=7*86400,MAX_FILE_BYTES=1e6;
 const newStats=()=>({playSeconds:0,gathered:{wood:0,stone:0,berries:0,crystal:0},fishCaught:0,rareFishCaught:0});
 const game={started:false,profile:{name:'Traveler',shirt:0},stats:newStats(),progress:newProgress(),fileSavedAt:0,changed:false,storageOk:true,settings:{autosave:true,music:true,sfx:true,volume:.6}};
 let menuOpen=false;
-const paused=()=>!game.started||menuOpen||craftOpen||bagOpen||questOpen||botsOpen;
+const paused=()=>!game.started||menuOpen||craftOpen||bagOpen||questOpen||botsOpen||fishRevOpen;
 
 function blockedAt(x,y){
   if(inWater(x,y))return true;
@@ -1659,8 +1492,8 @@ function applySave(c){
   let x=c.player.x,y=c.player.y;if(blockedAt(x,y)){x=SPAWN.x;y=SPAWN.y;}
   player.x=x;player.y=y;player.face=c.player.face;player.walk=0;player.action=null;player.dialogue=false;player.target=null;
   cancelFishing(null);
-  $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;
-  $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;
+  $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;fishRevOpen=false;
+  $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;$('fishReviewModal').hidden=true;
   game.changed=false;game.started=true;refreshBag();
   if(PW.bots)PW.bots.reset(game.profile.name);
   if(PW.dungeon)PW.dungeon.DungeonManager.restore(c.dungeon);
@@ -1676,8 +1509,8 @@ function startNew(name,shirt){
   player.hotbar=['fishing_rod','berries',null,null,null,null,null,null];
   Object.assign(player,{x:SPAWN.x,y:SPAWN.y,face:'down',walk:0,action:null,dialogue:false,target:null});
   cancelFishing(null);
-  $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;
-  $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;
+  $('dialogue').style.display='none';closeCraft0();bagOpen=false;questOpen=false;botsOpen=false;fishRevOpen=false;
+  $('inventory').style.display='none';$('questModal').hidden=true;$('botsModal').hidden=true;$('fishReviewModal').hidden=true;
   game.fileSavedAt=0;game.changed=false;game.started=true;refreshBag();
   if(PW.bots)PW.bots.reset(game.profile.name);
   if(PW.dungeon)PW.dungeon.DungeonManager.resetOverworld(SEED+777);
@@ -1750,7 +1583,7 @@ function finishCreate(){
   try{
     startNew($('nameIn').value,pickShirt);
     $('title').hidden=true;
-    toast(`Welcome to Pixel World P08, ${game.profile.name}`);
+    toast(`Welcome to Pixel World P8.1, ${game.profile.name}`);
   }catch(err){
     if(PW.dungeon&&PW.dungeon.ErrorGuard)PW.dungeon.ErrorGuard.record('finishCreate',err);
     $('title').hidden=true;
@@ -1810,7 +1643,7 @@ if(new URLSearchParams(location.search).has('test')){
     playerAnim,ACTION_ANIM,nearest,game,player,checksum,pack,snapshot,parseSave,autosave,SEED,MAP,
     get resources(){return resources;},teleport(x,y){player.x=x;player.y=y;},blockedAt,PW,cam,
     get structs(){return structs;},get deer(){return deer;},get fx(){return fx;},inWater,onBridge,BRIDGES,
-    craft,RECIPES,setQuest,elderTalk,shrineUse,refreshBag,perf,AU,fishing,FISH_TABLE,
+    craft,RECIPES,setQuest,elderTalk,shrineUse,refreshBag,perf,AU,fishing:fishSys,FISH_TABLE,
     get groundChunks(){return groundChunks;},get dpr(){return dpr;},get craftOpen(){return craftOpen;},get waterTiles(){return waterTiles;}
   };
 }
