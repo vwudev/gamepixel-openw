@@ -505,7 +505,7 @@ function playerAnim(){
     o.flip=screenPos(fishing.bobber.x,fishing.bobber.y).x<screenPos(player.x,player.y).x;
     if(st==='CAST'){id='player_fish_cast';o.once=true;o.t=Math.max(0,CAST_TIME-fishing.timer);}
     else if(st==='WAIT')id='player_fish_wait';
-    else if(st==='BITE')id='player_fish_reel';
+    else if(st==='BITE'||st==='CATCH')id='player_fish_reel';
     else id='player_fish_idle';
     const fishAnim=AS.anim(id);
     if(!fishAnim){id='player_idle';o.once=false;}
@@ -722,25 +722,55 @@ function updateFishing(dt){
   }
 }
 
+// Fishing sheets are 96x144 cells with the same (48,140) foot anchor as
+// player_idle. Find the rod's outer pixel edge per frame instead of using the
+// obsolete 180x168 / 1.7x coordinates from the pre-normalized fishing atlas.
+const fishingTipCache=new WeakMap();
+function fishingRodTip(animId,frameIndex){
+  const a=AS.anim(animId);if(!a)return null;
+  const e=a.e,im=a.im;
+  let frames=fishingTipCache.get(im);
+  if(!frames){
+    const cv=document.createElement('canvas');cv.width=im.naturalWidth;cv.height=im.naturalHeight;
+    const c=cv.getContext('2d',{willReadFrequently:true});c.drawImage(im,0,0);
+    const pixels=c.getImageData(0,0,cv.width,cv.height).data;
+    frames=new Array(e.n);
+    for(let i=0;i<e.n;i++){
+      const ox=(i%e.cols)*e.fw,oy=((i/e.cols)|0)+(e.row0||0);
+      const y0=oy*e.fh+Math.floor(e.fh*.38),y1=oy*e.fh+Math.floor(e.fh*.94);
+      let minX=e.fw,maxX=-1,minY=0,maxY=0;
+      for(let y=y0;y<y1;y++)for(let x=0;x<e.fw;x++){
+        const p=(y*cv.width+ox+x)*4;
+        if(pixels[p+3]<96)continue;
+        if(x<minX){minX=x;minY=y-oy*e.fh;}
+        if(x>maxX){maxX=x;maxY=y-oy*e.fh;}
+      }
+      // The fishing rod is the part extending furthest sideways from the
+      // centered body; the opposite edge can be a shoulder/arm on some poses.
+      frames[i]=(e.ax-minX>maxX-e.ax)?{x:minX,y:minY}:{x:maxX,y:maxY};
+    }
+    fishingTipCache.set(im,frames);
+  }
+  return frames[frameIndex%frames.length]||null;
+}
 function drawFishing(){
   if(fishing.state==='IDLE')return;
   const pp=screenPos(player.x,player.y);
   const bp=screenPos(fishing.bobber.x,fishing.bobber.y);
-  // The rod and its short line segment are already painted into the fishing frames.
-  // These measured endpoints are in source-frame pixels (180x168), relative to
-  // the atlas anchor (90,164); extend only the missing segment to the bobber.
-  const lineTip={
-    CAST:{x:178,y:100},
-    WAIT:{x:178,y:111},
-    BITE:{x:178,y:143}
-  }[fishing.state];
+  const animId=(fishing.state==='CAST')?'player_fish_cast':
+    (fishing.state==='WAIT')?'player_fish_wait':'player_fish_reel';
+  const pa=playerAnim();
+  const frameTime=pa.once?pa.t:Math.max(0,elapsed-(player.animT0||elapsed));
+  const animAsset=AS.anim(animId);
+  const frame=animAsset&&SP.frame(animId,frameTime,pa.once?pa.fps:undefined);
+  const tip=frame&&fishingRodTip(animId,frame.i);
   const flip=bp.x<pp.x;
-  const FRAME_SCALE=1.7;
-  if(lineTip){
-    const dx=lineTip.x-90;
-    const tipX=pp.x+(flip?-dx:dx)*FRAME_SCALE;
-    const tipY=pp.y+(lineTip.y-164)*FRAME_SCALE;
-    const sag=fishing.state==='BITE'?1:Math.min(18,Math.max(3,(bp.y-tipY)*.08))+Math.sin(elapsed*4)*1.5;
+  const scale=animAsset?1/(animAsset.e.scale||1):0;
+  if(tip&&animAsset){
+    const tipX=pp.x+(flip?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale;
+    const tipY=pp.y+(tip.y-animAsset.e.ay)*scale;
+    const tension=fishing.state==='BITE'||fishing.state==='CATCH';
+    const sag=tension?Math.sin(elapsed*20)*1.2:Math.min(18,Math.max(3,(bp.y-tipY)*.08))+Math.sin(elapsed*4)*1.5;
     ctx.save();
     ctx.lineCap='round';
     ctx.strokeStyle='rgba(9,28,42,.55)';ctx.lineWidth=2.6;
