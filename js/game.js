@@ -726,48 +726,55 @@ function drawFishing(){
   if(fishing.state==='IDLE')return;
   const pp=screenPos(player.x,player.y);
   const bp=screenPos(fishing.bobber.x,fishing.bobber.y);
-  const rodOffset={up:[0,-34],down:[0,-18],left:[-17,-27],right:[17,-27]}[player.face]||[12,-27];
-  const rodX=pp.x+rodOffset[0],rodY=pp.y+rodOffset[1];
-
-  ctx.save();
-  ctx.strokeStyle='#a16207';ctx.lineWidth=2.5;
-  ctx.beginPath();ctx.moveTo(pp.x+(player.face==='left'?-4:4),pp.y-18);ctx.lineTo(rodX,rodY);ctx.stroke();
-
-  const sag=fishing.state==='BITE'?2:10+Math.sin(elapsed*4)*2;
-  ctx.strokeStyle='rgba(244,241,222,0.85)';ctx.lineWidth=1.2;
-  ctx.beginPath();
-  ctx.moveTo(rodX,rodY);
-  ctx.quadraticCurveTo((rodX+bp.x)*0.5,Math.max(rodY,bp.y)+sag,bp.x,bp.y);
-  ctx.stroke();
-
-  // Visible fish shadow under the water surface; fades during cast/catch.
-  if(fishing.state==='WAIT'||fishing.state==='BITE'){
-    const pulse=.72+.18*Math.sin(elapsed*5),sx=bp.x+Math.sin(elapsed*1.4)*9,sy=bp.y+7+Math.cos(elapsed*1.8)*3;
-    ctx.save();ctx.globalAlpha=(fishing.state==='BITE'?.68:.34)*pulse;ctx.fillStyle='#082f49';
-    ctx.beginPath();ctx.ellipse(sx,sy,9+(fishing.state==='BITE'?3:0),3.5,Math.sin(elapsed)*.12,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#164e63';ctx.beginPath();ctx.moveTo(sx+7,sy);ctx.lineTo(sx+13,sy-4);ctx.lineTo(sx+13,sy+4);ctx.closePath();ctx.fill();
-    ctx.fillStyle='#7dd3fc';ctx.fillRect(Math.round(sx-5),Math.round(sy-1),2,1);ctx.restore();
+  // The rod and its short line segment are already painted into the fishing frames.
+  // These measured endpoints are in source-frame pixels (180x168), relative to
+  // the atlas anchor (90,164); extend only the missing segment to the bobber.
+  const lineTip={
+    CAST:{x:178,y:100},
+    WAIT:{x:178,y:111},
+    BITE:{x:178,y:143}
+  }[fishing.state];
+  const flip=bp.x<pp.x;
+  const FRAME_SCALE=1.7;
+  if(lineTip){
+    const dx=lineTip.x-90;
+    const tipX=pp.x+(flip?-dx:dx)*FRAME_SCALE;
+    const tipY=pp.y+(lineTip.y-164)*FRAME_SCALE;
+    const sag=fishing.state==='BITE'?1:Math.min(18,Math.max(3,(bp.y-tipY)*.08))+Math.sin(elapsed*4)*1.5;
+    ctx.save();
+    ctx.lineCap='round';
+    ctx.strokeStyle='rgba(9,28,42,.55)';ctx.lineWidth=2.6;
+    ctx.beginPath();ctx.moveTo(tipX,tipY);
+    ctx.quadraticCurveTo((tipX+bp.x)*.5,Math.max(tipY,bp.y)+sag,bp.x,bp.y);ctx.stroke();
+    ctx.strokeStyle='rgba(244,248,255,.92)';ctx.lineWidth=1.05;
+    ctx.beginPath();ctx.moveTo(tipX,tipY);
+    ctx.quadraticCurveTo((tipX+bp.x)*.5,Math.max(tipY,bp.y)+sag,bp.x,bp.y);ctx.stroke();
+    ctx.restore();
   }
+  // Subtle underwater fish shadow, kept below the bobber and ripple.
+  ctx.save();
+  ctx.globalAlpha=fishing.state==='BITE'?.30:.18;
+  const shadow=ctx.createRadialGradient(bp.x,bp.y+13,1,bp.x,bp.y+13,15);
+  shadow.addColorStop(0,'rgba(5,20,34,.75)');
+  shadow.addColorStop(1,'rgba(5,20,34,0)');
+  ctx.fillStyle=shadow;ctx.beginPath();ctx.ellipse(bp.x,bp.y+13,15,6,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+
   const r1=((fishing.ripple%1)*16)+4;
   ctx.strokeStyle=fishing.state==='BITE'?'rgba(254,240,138,0.85)':'rgba(224,242,254,0.55)';
-  ctx.lineWidth=1.4;
-  ctx.beginPath();ctx.ellipse(bp.x,bp.y,r1,r1*0.5,0,0,Math.PI*2);ctx.stroke();
+  ctx.lineWidth=1.4;ctx.beginPath();ctx.ellipse(bp.x,bp.y,r1,r1*.5,0,0,Math.PI*2);ctx.stroke();
 
   const bobY=bp.y+(fishing.state==='BITE'?Math.sin(elapsed*28)*3:Math.sin(elapsed*4)*1.5);
-  ctx.fillStyle='#0f172a';ctx.beginPath();ctx.ellipse(bp.x,bobY+2,5,2,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,Math.PI,0);ctx.fill();
   ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(bp.x,bobY-2,3.5,0,Math.PI);ctx.fill();
-  ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(bp.x,bp.y-1);ctx.lineTo(bp.x,bp.y+7);ctx.stroke();
 
   if(fishing.state==='BITE'){
     const ay=Math.round(pp.y)-64;
-    const barW=54,barX=bp.x-barW/2,barY=bp.y+18;ctx.fillStyle='rgba(15,23,42,.85)';ctx.fillRect(barX,barY,barW,5);ctx.fillStyle='#22c55e';ctx.fillRect(barX,barY,barW*fishing.progress,5);ctx.strokeStyle='#e2e8f0';ctx.strokeRect(barX,barY,barW,5);
     ctx.fillStyle='#f59e0b';ctx.strokeStyle='#121621';ctx.lineWidth=3;
     ctx.font='bold 18px ui-monospace,monospace';ctx.textAlign='center';
     ctx.strokeText('!',Math.round(pp.x),ay);ctx.fillText('!',Math.round(pp.x),ay);
     ctx.textAlign='left';
   }
-  ctx.restore();
 }
 
 // 6. MINIMAP & MAIN DRAW LOOP

@@ -19,9 +19,15 @@ S.still=function(ctx,id,x,y,o){
 };
 // Draw frame of an animation. t = seconds; o.phase offsets the loop.
 // P5: mode 'once' clamps to the last frame (no wrap-around); o.fps (optional) overrides the atlas fps for this call.
-S.frame=function(id,t,fps){const a=A.anim(id);if(!a)return null;const e=a.e,r=fps||e.fps,k=Math.floor(t*r);
+S.frame=function(id,t,fps){
+  const a=A.anim(id);if(!a)return null;
+  const e=a.e;
+  if(!e||!Number.isInteger(e.fw)||!Number.isInteger(e.fh)||!Number.isInteger(e.cols)||
+     !Number.isInteger(e.n)||e.fw<=0||e.fh<=0||e.cols<=0||e.n<=0)return null;
+  const r=Number(fps||e.fps||10),k=Math.floor(Math.max(0,Number(t)||0)*r);
   if(e.mode==='once')return {a,i:Math.max(0,Math.min(e.n-1,k)),done:k>=e.n-1};
-  const i=k%e.n;return {a,i:i<0?i+e.n:i};};
+  const i=k%e.n;return {a,i:i<0?i+e.n:i};
+};
 S.anim=function(ctx,id,t,x,y,o){
   const f=S.frame(id,t+((o&&o.phase)||0),o&&o.fps);if(!f)return false;o=o||{};
   const e=f.a.e,k=(o.scale||1)/e.scale,col=f.i%e.cols,row=((f.i/e.cols)|0)+(e.row0||0);
@@ -29,7 +35,10 @@ S.anim=function(ctx,id,t,x,y,o){
   if(e.fade){const d=Math.min(f.i,e.n-1-f.i);if(d<e.fade)alpha*=(d+1)/(e.fade+1);}
   ctx.save();ctx.globalAlpha=alpha;if(e.blend==='add')ctx.globalCompositeOperation='lighter';
   ctx.translate(Math.round(x),Math.round(y));if(o.flip)ctx.scale(-1,1);
-  ctx.drawImage(f.a.im,col*e.fw,row*e.fh,e.fw,e.fh,-e.ax*k,-e.ay*k,e.fw*k,e.fh*k);ctx.restore();return true;
+  const sx=col*e.fw,sy=row*e.fh;
+  if(sx<0||sy<0||sx+e.fw>f.a.im.naturalWidth||sy+e.fh>f.a.im.naturalHeight){ctx.restore();return false;}
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(f.a.im,sx,sy,e.fw,e.fh,-e.ax*k,-e.ay*k,e.fw*k,e.fh*k);ctx.restore();return true;
 };
 S.shadow=function(ctx,x,y,rx,a){ctx.save();ctx.globalAlpha=a==null?.28:a;ctx.fillStyle='#0b1410';ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y),rx,rx*.4,0,0,6.2832);ctx.fill();ctx.restore();};
 S.glow=function(ctx,x,y,r,a,col){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col||'rgba(255,170,70,1)');g.addColorStop(1,'rgba(255,120,30,0)');ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);ctx.restore();};
