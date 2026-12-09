@@ -21,3 +21,13 @@
 ## Lưu ý
 - Đổi `mapSize` 100→150 nên save cũ sẽ về điểm spawn mới và reset tài nguyên (cơ chế legacy có sẵn); inventory, tiến trình giữ nguyên.
 - Gameplay không đổi.
+
+
+## P12 — Tích hợp sheets thực vật, cá và NPC
+- Chuẩn hóa và chuyển 13 sheet mới sang WebP lossless, giữ alpha và viền pixel.
+- Thay `player_idle_up` và `player_fish_rod` bằng sheet mới; đồng bộ đúng 9 frame mỗi hoạt ảnh.
+- Loại frame cuối có logo khỏi các sheet có watermark; riêng sheet koi nền trắng được tách nền và giữ đủ 12 frame vì không phát hiện logo.
+- Đăng ký sheet thực vật, cá, bóng cá thường/quái vật và `npc_angler_finn_fishing` trong `assets/atlas.js`.
+- `drawAngler()` dùng hoạt ảnh mới của Angler Finn.
+- Danh sách nguồn, frame count, kích thước và dung lượng: `assets/P12_SHEETS_MANIFEST.csv`.
+- Sheet bóng cá đã đăng ký atlas; hệ thống câu cá hiện vẫn vẽ bóng bằng renderer procedural cũ.
