@@ -1,6 +1,6 @@
 
 window.PW_ATLAS={
-  "version":"P9B_SYNCED_SHEETS",
+  "version":"P11_PLAYER_SHEETS",
   "shipScale":2,
   "stills":{
     "tile_grass":{"src":"processed/tile_grass.png","w":130,"h":67,"scale":2,"ax":65,"ay":34},
@@ -27,26 +27,26 @@ window.PW_ATLAS={
     "portrait_moss":{"src":"processed/portrait_moss.png","w":112,"h":112,"scale":2,"ax":0,"ay":0}
   },
   "anims":{
+    "player_idle_down":{"src":"sheets/player_idle_down.webp","autoGrid":true,"cols":11,"targetH":59.75,"footY":239,"fps":6,"mode":"loop","blend":"normal","fade":0},
+    "player_idle_up":{"src":"sheets/player_idle_up.webp","autoGrid":true,"cols":11,"targetH":61.0,"footY":242,"fps":6,"mode":"loop","blend":"normal","fade":0},
+    "player_walk_down":{"src":"sheets/player_walk_down.webp","autoGrid":true,"cols":11,"targetH":60.25,"footY":240,"fps":12,"mode":"loop","blend":"normal","fade":0},
+    "player_walk_up":{"src":"sheets/player_walk_up.webp","autoGrid":true,"cols":11,"targetH":61.25,"footY":243,"fps":12,"mode":"loop","blend":"normal","fade":0},
+    "player_walk_side":{"src":"sheets/player_walk_side.webp","autoGrid":true,"cols":11,"targetH":60.0,"footY":239,"fps":12,"mode":"loop","blend":"normal","fade":0,"faces":"left"},
+    "player_carry_walk_down":{"src":"sheets/player_carry_walk_down.webp","autoGrid":true,"cols":11,"targetH":60.75,"footY":240,"fps":14,"mode":"loop","blend":"normal","fade":0},
+    "player_gather_up":{"src":"sheets/player_gather_up.webp","autoGrid":true,"cols":11,"targetH":63.5,"footY":250,"fps":14,"mode":"loop","blend":"normal","fade":0},
+    "player_chop":{"src":"sheets/player_chop.webp","autoGrid":true,"cols":11,"targetH":66.5,"footY":265,"fps":12,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
+    "player_mine":{"src":"sheets/player_mine.webp","autoGrid":true,"cols":11,"targetH":67.5,"footY":266,"fps":12,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
+    "player_gathering":{"src":"sheets/player_gathering.webp","autoGrid":true,"cols":11,"targetH":62.75,"footY":249,"fps":10,"mode":"loop","blend":"normal","fade":0,"faces":"left"},
+    "player_greeting":{"src":"sheets/player_greeting.webp","autoGrid":true,"cols":11,"targetH":60.5,"footY":241,"fps":8,"mode":"loop","blend":"normal","fade":0,"faces":"left"},
+    "player_fish_rod":{"src":"sheets/player_fish_rod.webp","autoGrid":true,"cols":11,"targetH":64.75,"footY":258,"fps":10,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
+    "player_idle_staff":{"src":"sheets/player_idle_staff.webp","autoGrid":true,"cols":9,"targetH":59.5,"footY":237,"fps":8,"mode":"loop","blend":"normal","fade":0,"faces":"right"},
+    "player_attack_sword":{"src":"sheets/player_attack_sword.webp","autoGrid":true,"cols":11,"targetH":63.75,"footY":253,"fps":14,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
     
-    "player_greeting":{"src":"sheets/player_greeting.webp","fw":96,"fh":144,"n":35,"cols":16,"fps":10.0,"scale":2.304,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},
-    "player_gathering":{"src":"sheets/player_gathering.webp","fw":96,"fh":144,"n":39,"cols":16,"fps":10.0,"scale":2.304,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},
     "moss_idle":{"src":"sheets/moss_idle.webp","fw":96,"fh":144,"n":20,"cols":16,"fps":10.0,"scale":2.1818,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},
     "deer_idle":{"src":"sheets/deer_idle.webp","fw":96,"fh":128,"n":26,"cols":16,"fps":7.5,"scale":2.4151,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},
     "deer_walk":{"src":"sheets/deer_walk.webp","fw":96,"fh":128,"n":40,"cols":16,"fps":15.0,"scale":2.4381,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},
 
     
-    "player_walk_a":{"src":"sheets/player_walk_a.webp","autoGrid":true,"cols":6,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_walk_b":{"src":"sheets/player_walk_b.webp","autoGrid":true,"cols":6,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_run_a":{"src":"sheets/player_run_a.webp","autoGrid":true,"cols":6,"targetH":64,"fps":15,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_run_b":{"src":"sheets/player_run_b.webp","autoGrid":true,"cols":6,"targetH":64,"fps":15,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_walk_down_a":{"src":"sheets/player_walk_down_a.webp","autoGrid":true,"cols":6,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_walk_down_b":{"src":"sheets/player_walk_down_b.webp","autoGrid":true,"cols":6,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_walk_up_a":{"src":"sheets/player_walk_up_a.webp","autoGrid":true,"cols":6,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_walk_up_b":{"src":"sheets/player_walk_up_b.webp","autoGrid":true,"cols":6,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_chop":{"src":"sheets/player_chop.webp","autoGrid":true,"cols":8,"targetH":64,"fps":12,"mode":"once","blend":"normal","fade":0,"hold":true,"deMatte":true},
-    "player_mine":{"src":"sheets/player_mine.webp","autoGrid":true,"cols":8,"targetH":64,"fps":12,"mode":"once","blend":"normal","fade":0,"hold":true,"deMatte":true},
-    "player_fish_idle":{"src":"sheets/player_fish_idle.webp","autoGrid":true,"cols":6,"targetH":64,"fps":8,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "player_fish_cast":{"src":"sheets/player_fish_cast.webp","autoGrid":true,"cols":8,"targetH":64,"fps":10,"mode":"once","blend":"normal","fade":0,"deMatte":true},
 
     
     "npc_female_idle_down":{"src":"sheets/npc_female_idle_down.webp","autoGrid":true,"cols":6,"targetH":64,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
