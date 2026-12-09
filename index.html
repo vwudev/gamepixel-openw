@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101820">
-<title>Pixel World — P8.1 Web Edition</title>
+<title>Pixel World — Open World Edition</title>
 <style>
 :root{
   color-scheme:dark;
@@ -49,7 +49,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 .profileCard{display:flex;align-items:center;gap:10px;padding:9px;margin:8px 0 12px;border:1px solid var(--line);border-radius:7px;background:#1a2231}
 .profileAvatar{width:54px;height:54px;display:grid;place-items:center;border:2px solid var(--green);border-radius:7px;background:#273b32;font-size:27px}
 .profileMeta{min-width:0;flex:1}.profileMeta b{display:block;font-size:13px;overflow-wrap:anywhere}.profileMeta small{display:block;color:#9aa0a8;font-size:10px;margin-top:4px;line-height:1.5}
-.fishHint{color:#7dd3fc;font-size:10px;line-height:1.5;margin-top:6px}
 
 /* Prompts & Progress */
 #prompt{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);padding:6px 14px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--rare);border-radius:14px;font-size:12px;display:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.45)}
@@ -57,7 +56,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 #progress{height:100%;width:0;background:var(--green)}
 #toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);max-width:min(360px,88vw);padding:6px 12px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:6px;opacity:0;transition:opacity .2s;z-index:50;font-size:11px;line-height:1.4;text-align:center}
 
-/* P8.1 Fishing Fight Minigame HUD */
+/* Fishing Fight Minigame HUD */
 #fishHud{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);width:min(320px,88vw);padding:9px 11px;background:rgba(12,17,27,0.92);backdrop-filter:blur(8px);border:1px solid var(--rare);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.65);pointer-events:auto;z-index:12}
 #fishHud .fh-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:bold;margin-bottom:6px}
 #fishHud .fh-track{position:relative;height:14px;background:#090d16;border:1px solid #475569;border-radius:5px;overflow:hidden;margin-bottom:7px;cursor:pointer}
@@ -104,7 +103,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
 .item b{margin-left:auto}
 .item button{width:auto;padding:4px 8px;margin:0 0 0 6px;font-size:11px}
 
-/* Non-intrusive Mobile Controls */
+/* Mobile Controls */
 #controls{position:absolute;inset:0;display:none}
 #stick{position:absolute;left:14px;bottom:58px;width:98px;height:98px;border-radius:50%;background:rgba(18,22,33,.45);border:2px solid var(--line);pointer-events:auto;touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:40px;height:40px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(148,163,184,.72);border:2px solid #0f172a}
@@ -156,7 +155,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
   <div id="topLeft">
     <div id="debug">
       <button id="debugToggle" type="button" aria-label="Thu gọn thông tin debug" title="Thu gọn / mở rộng">−</button>
-      <div id="debugText">PIXEL WORLD P8.1 · LOADING…</div>
+      <div id="debugText">PIXEL WORLD · LOADING…</div>
       <div id="hpWrap"><div id="hpBar"><div id="hpFill"></div></div><span id="hpText">HP 100/100</span></div>
     </div>
     <div id="quest" hidden title="Tap to open Quest Log"></div>
@@ -168,7 +167,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
       <div id="zoneName">Central Village</div>
     </div>
     <div class="topBtns">
-      <button id="fishRevBtn" type="button">🎣 P8.1 Fish</button>
+      <button id="fishRevBtn" type="button">🎣 Fish</button>
       <button id="botsBtn" type="button">🤖 Bots (6)</button>
       <button id="questBtn" type="button">📜 Quests</button>
       <button id="menuBtn" type="button">☰ Menu</button>
@@ -218,8 +217,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
   </div>
 
   <div id="fishReviewModal" class="panel" hidden>
-    <h3>P8.1 Fishing &amp; Fish Shadow Review Board</h3>
-    <p class="note" style="margin:0 0 8px">Live canvas preview of the native 96×144 fishing sprite sheets, dynamic rod-tip line anchoring, and underwater fish shadows (Small / Medium / Large / Rare).</p>
+    <h3>Fishing &amp; Fish Shadow Review Board</h3>
+    <p class="note" style="margin:0 0 8px">Live canvas preview of the native fishing sprite sheets, dynamic rod-tip line anchoring, and underwater fish shadows (Small / Medium / Large / Rare).</p>
     <canvas id="fishReviewCanvas" width="400" height="190" style="width:100%;height:auto;border:1px solid #334155;border-radius:6px;background:#0f172a;display:block;margin-bottom:8px"></canvas>
     <div id="fishReviewMeta" style="font-size:10px;line-height:1.45;color:#cbd5e1;margin-bottom:8px"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -263,7 +262,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
   </div></div>
 
   <div id="title" class="overlay"><div class="panel">
-    <h2>PIXEL WORLD</h2><div class="sub">Static web edition · P8.1</div>
+    <h2>PIXEL WORLD</h2><div class="sub">Static web edition · Open World</div>
     <div id="indexProfile" class="profileCard" hidden><div class="profileAvatar" id="indexAvatar">🧑🏻‍🌾</div><div class="profileMeta"><b id="indexName">Traveler</b><small id="indexStats">Chưa có dữ liệu nhân vật</small></div></div>
     <div id="titleMain">
       <button id="btnContinue" class="primary" type="button" hidden>Continue</button>
@@ -283,16 +282,16 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;col
   </div></div>
 
   <input type="file" id="fileIn" accept=".json,application/json" hidden>
-  <div id="help">WASD: Move · E/Space: Act/Fish · R: Aim Spot · 1-8: Hotbar · I: Bag · Q: Quests · B: Bots · Esc: Menu</div>
+  <div id="help">WASD: Move · E/Space: Act/Farm/Fish · R: Aim Spot · 1-8: Hotbar · I: Bag · Q: Quests · B: Bots · Esc: Menu</div>
 </div>
-<script src="assets/atlas.js?v=p9a"></script>
-<script src="js/assets.js?v=p9a"></script>
-<script src="js/sprites.js?v=p9a"></script>
-<script src="js/audio.js?v=p9a"></script>
-<script src="js/bot.js?v=p9a"></script>
-<script src="js/dungeon.js?v=p9a"></script>
-<script src="js/fishing.js?v=p9a"></script>
-<script src="js/worldmap.js?v=p9a"></script>
-<script src="js/game.js?v=p9a"></script>
+<script src="assets/atlas.js?v=p9b"></script>
+<script src="js/assets.js?v=p9b"></script>
+<script src="js/sprites.js?v=p9b"></script>
+<script src="js/audio.js?v=p9b"></script>
+<script src="js/worldmap.js?v=p9b"></script>
+<script src="js/bot.js?v=p9b"></script>
+<script src="js/dungeon.js?v=p9b"></script>
+<script src="js/fishing.js?v=p9b"></script>
+<script src="js/game.js?v=p9b"></script>
 </body>
 </html>
