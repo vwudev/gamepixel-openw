@@ -1,6 +1,6 @@
 
 window.PW_ATLAS={
-  "version":"P11_PLAYER_SHEETS",
+  "version":"P12_FISH_PLANT_NPC_SHEETS",
   "shipScale":2,
   "stills":{
     "tile_grass":{"src":"processed/tile_grass.png","w":130,"h":67,"scale":2,"ax":65,"ay":34},
@@ -28,7 +28,7 @@ window.PW_ATLAS={
   },
   "anims":{
     "player_idle_down":{"src":"sheets/player_idle_down.webp","autoGrid":true,"cols":11,"targetH":59.75,"footY":239,"fps":6,"mode":"loop","blend":"normal","fade":0},
-    "player_idle_up":{"src":"sheets/player_idle_up.webp","autoGrid":true,"cols":11,"targetH":61.0,"footY":242,"fps":6,"mode":"loop","blend":"normal","fade":0},
+    "player_idle_up":{"src":"sheets/player_idle_up.webp","autoGrid":true,"cols":9,"targetH":61.0,"fps":6,"mode":"loop","blend":"normal","fade":0},
     "player_walk_down":{"src":"sheets/player_walk_down.webp","autoGrid":true,"cols":11,"targetH":60.25,"footY":240,"fps":12,"mode":"loop","blend":"normal","fade":0},
     "player_walk_up":{"src":"sheets/player_walk_up.webp","autoGrid":true,"cols":11,"targetH":61.25,"footY":243,"fps":12,"mode":"loop","blend":"normal","fade":0},
     "player_walk_side":{"src":"sheets/player_walk_side.webp","autoGrid":true,"cols":11,"targetH":60.0,"footY":239,"fps":12,"mode":"loop","blend":"normal","fade":0,"faces":"left"},
@@ -38,7 +38,7 @@ window.PW_ATLAS={
     "player_mine":{"src":"sheets/player_mine.webp","autoGrid":true,"cols":11,"targetH":67.5,"footY":266,"fps":12,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
     "player_gathering":{"src":"sheets/player_gathering.webp","autoGrid":true,"cols":11,"targetH":62.75,"footY":249,"fps":10,"mode":"loop","blend":"normal","fade":0,"faces":"left"},
     "player_greeting":{"src":"sheets/player_greeting.webp","autoGrid":true,"cols":11,"targetH":60.5,"footY":241,"fps":8,"mode":"loop","blend":"normal","fade":0,"faces":"left"},
-    "player_fish_rod":{"src":"sheets/player_fish_rod.webp","autoGrid":true,"cols":11,"targetH":64.75,"footY":258,"fps":10,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
+    "player_fish_rod":{"src":"sheets/player_fish_rod.webp","autoGrid":true,"cols":9,"targetH":64.75,"fps":10,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
     "player_idle_staff":{"src":"sheets/player_idle_staff.webp","autoGrid":true,"cols":9,"targetH":59.5,"footY":237,"fps":8,"mode":"loop","blend":"normal","fade":0,"faces":"right"},
     "player_attack_sword":{"src":"sheets/player_attack_sword.webp","autoGrid":true,"cols":11,"targetH":63.75,"footY":253,"fps":14,"mode":"once","blend":"normal","fade":0,"hold":true,"faces":"left"},
     
@@ -95,6 +95,19 @@ window.PW_ATLAS={
     "crop_harvest":{"src":"processed/crop_harvest.webp","autoGrid":true,"targetH":48,"fps":5,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
     "ore_item_set":{"src":"processed/ore_item_set.webp","cols":4,"rows":2,"n":8,"targetH":44,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
     "fence_set":{"src":"processed/fence_set.webp","autoGrid":true,"targetH":46,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
-    "bridge_set":{"src":"processed/bridge_set.webp","autoGrid":true,"targetH":86,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true,"centerPivot":true}
+    "bridge_set":{"src":"processed/bridge_set.webp","autoGrid":true,"targetH":86,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true,"centerPivot":true},
+    // P12: added plant, fish, fish-shadow and Angler Finn sheets.
+    "npc_angler_finn_fishing":{"src":"sheets/npc_angler_finn_fishing.webp","autoGrid":true,"cols":10,"n":10,"targetH":68,"fps":8,"mode":"loop","blend":"normal","fade":0},
+    "plant_reed_green":{"src":"sheets/plant_reed_green.webp","autoGrid":true,"cols":11,"n":11,"targetH":52,"fps":7,"mode":"loop","blend":"normal","fade":0},
+    "plant_coral_amber":{"src":"sheets/plant_coral_amber.webp","autoGrid":true,"cols":11,"n":11,"targetH":52,"fps":7,"mode":"loop","blend":"normal","fade":0},
+    "plant_berry_bush":{"src":"sheets/plant_berry_bush.webp","autoGrid":true,"cols":11,"n":11,"targetH":56,"fps":7,"mode":"loop","blend":"normal","fade":0},
+    "fish_amber_small":{"src":"sheets/fish_amber_small.webp","autoGrid":true,"cols":11,"n":11,"targetH":58,"fps":8,"mode":"loop","blend":"normal","fade":0},
+    "fish_silver_blue":{"src":"sheets/fish_silver_blue.webp","autoGrid":true,"cols":11,"n":11,"targetH":58,"fps":8,"mode":"loop","blend":"normal","fade":0},
+    "fish_blue":{"src":"sheets/fish_blue.webp","autoGrid":true,"cols":11,"n":11,"targetH":58,"fps":8,"mode":"loop","blend":"normal","fade":0},
+    "fish_golden":{"src":"sheets/fish_golden.webp","autoGrid":true,"cols":11,"n":11,"targetH":58,"fps":8,"mode":"loop","blend":"normal","fade":0},
+    "fish_koi_orange":{"src":"sheets/fish_koi_orange.webp","autoGrid":true,"cols":12,"n":12,"targetH":64,"fps":8,"mode":"loop","blend":"normal","fade":0},
+    "fish_shadow_common":{"src":"sheets/fish_shadow_common.webp","autoGrid":true,"cols":11,"n":11,"targetH":58,"fps":8,"mode":"loop","blend":"normal","fade":0},
+    "fish_shadow_monster":{"src":"sheets/fish_shadow_monster.webp","autoGrid":true,"cols":11,"n":11,"targetH":64,"fps":8,"mode":"loop","blend":"normal","fade":0},
+
   }
 };

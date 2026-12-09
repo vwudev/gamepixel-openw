@@ -1,0 +1,14 @@
+﻿asset_id,source_file,output,description,source_dimensions,output_dimensions,frames,source_frames,removed_frames,format,size_bytes,note
+npc_angler_finn_fishing,1796811225899.png,assets/sheets/npc_angler_finn_fishing.webp,Angler Finn animation sheet (visual identity requires in-game confirmation),2802x352,2550x301,10,11,1,WebP lossless,566538,logo-bearing final frame removed
+plant_reed_green,1796811634201.png,assets/sheets/plant_reed_green.webp,Green aquatic/reed plant animation,1493x640,1375x137,11,12,1,WebP lossless,227364,logo-bearing final frame removed
+plant_coral_amber,1796811713067.png,assets/sheets/plant_coral_amber.webp,Amber aquatic/coral plant animation,1493x640,1375x134,11,12,1,WebP lossless,278512,logo-bearing final frame removed
+plant_berry_bush,1796811676215.png,assets/sheets/plant_berry_bush.webp,Berry bush animation,1493x640,1375x130,11,12,1,WebP lossless,271352,logo-bearing final frame removed
+fish_amber_small,1796812029549.png,assets/sheets/fish_amber_small.webp,Unidentified amber fish animation,1493x640,1375x81,11,12,1,WebP lossless,81320,logo-bearing final frame removed
+fish_silver_blue,1796812184637.png,assets/sheets/fish_silver_blue.webp,Unidentified silver-blue fish animation,1493x640,1375x83,11,12,1,WebP lossless,102102,logo-bearing final frame removed
+fish_blue,1796812120428.png,assets/sheets/fish_blue.webp,Unidentified blue fish animation,1493x640,1375x94,11,12,1,WebP lossless,134944,logo-bearing final frame removed
+fish_golden,1796812509688.png,assets/sheets/fish_golden.webp,Unidentified golden fish animation,1493x640,1375x87,11,12,1,WebP lossless,105084,logo-bearing final frame removed
+fish_koi_orange,1796811980909.png,assets/sheets/fish_koi_orange.webp,Orange-white koi fish animation,1493x640,1500x171,12,12,0,WebP lossless,156008,white background flood-filled to transparency; all 12 frames retained
+fish_shadow_common,1796811784561.png,assets/sheets/fish_shadow_common.webp,Common fish shadow animation,1493x640,1375x153,11,12,1,WebP lossless,183826,logo-bearing final frame removed
+fish_shadow_monster,1796811873480.png,assets/sheets/fish_shadow_monster.webp,Monster fish shadow animation,1493x640,1375x151,11,12,1,WebP lossless,283158,logo-bearing final frame removed
+player_idle_up,1796810978793.png,assets/sheets/player_idle_up.webp,Player idle/back-facing animation; replaces P11 sheet,2898x364,2376x363,9,11,2,WebP lossless,508852,kept 9 synchronized frames; trailing frames excluded including logo-bearing frame
+player_fish_rod,1796811018082.png,assets/sheets/player_fish_rod.webp,Player fishing/tool pose animation; replaces P11 sheet,2898x364,2376x313,9,11,2,WebP lossless,493162,kept 9 synchronized frames; trailing frames excluded including logo-bearing frame
