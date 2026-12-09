@@ -1,6 +1,6 @@
 {
-  "version": "P11_PLAYER_SHEETS",
-  "policy": "All supplied frames retained; no frames removed. Geometry is resolved from the current image dimensions and declared grid.",
+  "version": "P12_FISH_PLANT_NPC_SHEETS",
+  "policy": "P12 supplied sheets: logo-bearing final frames removed; player sheets normalized to exactly 9 frames; lossless WebP output.",
   "runtime": "js/assets.js resolves autoGrid and dimension-derived grid sheets to concrete frame geometry before js/sprites.js renders them.",
   "animations": {
     "moss_idle": {
@@ -949,23 +949,20 @@
     },
     "player_idle_up": {
       "sheet": "sheets/player_idle_up.webp",
-      "source": "master/characters/player/player_idle_up.webp",
-      "frames": 11,
+      "image_size": [
+        2376,
+        363
+      ],
+      "frames": 9,
       "frame_size": [
-        121,
-        244
+        264,
+        363
       ],
-      "columns": 11,
+      "columns": 9,
       "rows": 1,
-      "scale": 4.0,
-      "anchor": [
-        60.5,
-        242
-      ],
+      "targetH": 61.0,
       "fps": 6,
-      "mode": "loop",
-      "faces": null,
-      "note": "Idle, back view - facing UP"
+      "mode": "loop"
     },
     "player_walk_down": {
       "sheet": "sheets/player_walk_down.webp",
@@ -1149,23 +1146,20 @@
     },
     "player_fish_rod": {
       "sheet": "sheets/player_fish_rod.webp",
-      "source": "master/characters/player/player_fish_rod.webp",
-      "frames": 11,
+      "image_size": [
+        2376,
+        313
+      ],
+      "frames": 9,
       "frame_size": [
-        201,
-        259
+        264,
+        313
       ],
-      "columns": 11,
+      "columns": 9,
       "rows": 1,
-      "scale": 4.0,
-      "anchor": [
-        100.5,
-        258
-      ],
+      "targetH": 64.75,
       "fps": 10,
-      "mode": "once",
-      "faces": "left",
-      "note": "Fishing: cast the rod (one-shot, looks LEFT)"
+      "mode": "loop"
     },
     "player_idle_staff": {
       "sheet": "sheets/player_idle_staff.webp",
@@ -1206,6 +1200,193 @@
       "mode": "once",
       "faces": "left",
       "note": "Sword attack (one-shot, looks LEFT) - not wired to combat yet"
+    },
+    "npc_angler_finn_fishing": {
+      "sheet": "sheets/npc_angler_finn_fishing.webp",
+      "image_size": [
+        2550,
+        301
+      ],
+      "frames": 10,
+      "frame_size": [
+        255,
+        301
+      ],
+      "columns": 10,
+      "rows": 1,
+      "targetH": 68,
+      "fps": 8,
+      "mode": "loop"
+    },
+    "plant_reed_green": {
+      "sheet": "sheets/plant_reed_green.webp",
+      "image_size": [
+        1375,
+        137
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        137
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 52,
+      "fps": 7,
+      "mode": "loop"
+    },
+    "plant_coral_amber": {
+      "sheet": "sheets/plant_coral_amber.webp",
+      "image_size": [
+        1375,
+        134
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        134
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 52,
+      "fps": 7,
+      "mode": "loop"
+    },
+    "plant_berry_bush": {
+      "sheet": "sheets/plant_berry_bush.webp",
+      "image_size": [
+        1375,
+        130
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        130
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 56,
+      "fps": 7,
+      "mode": "loop"
+    },
+    "fish_amber_small": {
+      "sheet": "sheets/fish_amber_small.webp",
+      "image_size": [
+        1375,
+        81
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        81
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 58,
+      "fps": 8,
+      "mode": "loop"
+    },
+    "fish_silver_blue": {
+      "sheet": "sheets/fish_silver_blue.webp",
+      "image_size": [
+        1375,
+        83
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        83
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 58,
+      "fps": 8,
+      "mode": "loop"
+    },
+    "fish_blue": {
+      "sheet": "sheets/fish_blue.webp",
+      "image_size": [
+        1375,
+        94
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        94
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 58,
+      "fps": 8,
+      "mode": "loop"
+    },
+    "fish_golden": {
+      "sheet": "sheets/fish_golden.webp",
+      "image_size": [
+        1375,
+        87
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        87
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 58,
+      "fps": 8,
+      "mode": "loop"
+    },
+    "fish_koi_orange": {
+      "sheet": "sheets/fish_koi_orange.webp",
+      "image_size": [
+        1500,
+        171
+      ],
+      "frames": 12,
+      "frame_size": [
+        125,
+        171
+      ],
+      "columns": 12,
+      "rows": 1,
+      "targetH": 64,
+      "fps": 8,
+      "mode": "loop"
+    },
+    "fish_shadow_common": {
+      "sheet": "sheets/fish_shadow_common.webp",
+      "image_size": [
+        1375,
+        153
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        153
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 58,
+      "fps": 8,
+      "mode": "loop"
+    },
+    "fish_shadow_monster": {
+      "sheet": "sheets/fish_shadow_monster.webp",
+      "image_size": [
+        1375,
+        151
+      ],
+      "frames": 11,
+      "frame_size": [
+        125,
+        151
+      ],
+      "columns": 11,
+      "rows": 1,
+      "targetH": 64,
+      "fps": 8,
+      "mode": "loop"
     }
   },
   "player_policy": "Frame 12 (optimiser logo) removed from every player strip; 11 frames kept. Repacked on the real cell pitch, uniform body height."
