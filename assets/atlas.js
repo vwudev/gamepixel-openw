@@ -1,2 +1,100 @@
-/* generated asset atlas - normalized frame canvases; all source frames retained */
-window.PW_ATLAS={"version":"P8_ASSET_SYNC","shipScale":2,"stills":{"tile_grass":{"src":"processed/tile_grass.png","w":130,"h":67,"scale":2,"ax":65,"ay":34},"tile_block":{"src":"processed/tile_block.png","w":130,"h":86,"scale":2,"ax":65,"ay":37},"tree_oak":{"src":"processed/tree_oak.png","w":242,"h":244,"scale":2,"ax":121,"ay":235},"tree_ancient":{"src":"processed/tree_ancient.png","w":274,"h":290,"scale":2,"ax":137,"ay":261},"bush_berry":{"src":"processed/bush_berry.png","w":99,"h":96,"scale":2,"ax":50,"ay":88},"rock_boulder":{"src":"processed/rock_boulder.png","w":88,"h":84,"scale":2,"ax":44,"ay":74},"rock_cluster":{"src":"processed/rock_cluster.png","w":138,"h":120,"scale":2,"ax":69,"ay":108},"house_starter":{"src":"processed/house_starter.png","w":420,"h":400,"scale":2,"ax":210,"ay":320},"fence":{"src":"processed/fence.png","w":88,"h":92,"scale":2,"ax":44,"ay":74},"bridge":{"src":"processed/bridge.png","w":240,"h":162,"scale":2,"ax":120,"ay":97},"shrine":{"src":"processed/shrine.png","w":220,"h":211,"scale":2,"ax":110,"ay":148},"chest":{"src":"processed/chest.png","w":88,"h":87,"scale":2,"ax":44,"ay":74},"crystal_ore":{"src":"processed/crystal_ore.png","w":125,"h":112,"scale":2,"ax":62,"ay":99},"item_log":{"src":"processed/item_log.png","w":68,"h":53,"scale":2,"ax":34,"ay":32},"item_berries":{"src":"processed/item_berries.png","w":60,"h":60,"scale":2,"ax":30,"ay":36},"vfx_spark":{"src":"processed/vfx_spark.png","w":144,"h":144,"scale":2,"ax":72,"ay":72},"npc_moss_still":{"src":"processed/npc_moss_still.png","w":79,"h":132,"scale":2,"ax":40,"ay":128},"player_still":{"src":"processed/player_still.png","w":55,"h":124,"scale":2,"ax":28,"ay":120},"deer_still":{"src":"processed/deer_still.png","w":71,"h":104,"scale":2,"ax":36,"ay":101},"flame_still":{"src":"processed/flame_still.png","w":64,"h":88,"scale":2,"ax":32,"ay":84},"tree_stump":{"src":"processed/tree_stump.png","w":131,"h":64,"scale":2,"ax":66,"ay":60},"portrait_moss":{"src":"processed/portrait_moss.png","w":112,"h":112,"scale":2,"ax":0,"ay":0}},"anims":{"player_idle":{"src":"sheets/player_idle.webp","fw":96,"fh":144,"n":26,"cols":16,"fps":7.5,"scale":2.304,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_walk":{"src":"sheets/player_walk.webp","fw":96,"fh":144,"n":67,"cols":16,"fps":15.0,"scale":2.3229,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_run":{"src":"sheets/player_run.webp","fw":96,"fh":144,"n":21,"cols":16,"fps":15.0,"scale":2.2857,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_greeting":{"src":"sheets/player_greeting.webp","fw":96,"fh":144,"n":35,"cols":16,"fps":10.0,"scale":2.3226,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_gathering":{"src":"sheets/player_gathering.webp","fw":96,"fh":144,"n":39,"cols":16,"fps":10.0,"scale":2.3226,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"moss_idle":{"src":"sheets/moss_idle.webp","fw":96,"fh":144,"n":20,"cols":16,"fps":10.0,"scale":2.1818,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"deer_idle":{"src":"sheets/deer_idle.webp","fw":96,"fh":128,"n":26,"cols":16,"fps":7.5,"scale":2.4151,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},"deer_walk":{"src":"sheets/deer_walk.webp","fw":96,"fh":128,"n":40,"cols":16,"fps":15.0,"scale":2.4381,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},"tree_sway":{"src":"sheets/tree_sway.webp","fw":192,"fh":192,"n":37,"cols":16,"fps":7.5,"scale":1.5652,"ax":96.0,"ay":188,"mode":"loop","blend":"normal","fade":0},"bush_sway":{"src":"sheets/bush_sway.webp","fw":128,"fh":128,"n":32,"cols":16,"fps":7.5,"scale":2.6392,"ax":64.0,"ay":124,"mode":"loop","blend":"normal","fade":0},"campfire":{"src":"sheets/campfire.webp","fw":96,"fh":128,"n":48,"cols":16,"fps":15.0,"scale":2.7234,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},"fireflies":{"src":"sheets/fireflies.webp","fw":160,"fh":160,"n":30,"cols":16,"fps":30.0,"scale":1.0667,"ax":80.0,"ay":156,"mode":"loop","blend":"add","fade":4},"player_walk_down":{"src":"sheets/player_walk_down.webp","fw":96,"fh":144,"n":15,"cols":15,"fps":15.0,"scale":2.304,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_walk_up":{"src":"sheets/player_walk_up.webp","fw":96,"fh":144,"n":14,"cols":14,"fps":15.0,"scale":2.2857,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_chop":{"src":"sheets/player_chop.webp","fw":96,"fh":144,"n":15,"cols":15,"fps":15.0,"scale":2.2857,"ax":54.2,"ay":140,"mode":"once","blend":"normal","fade":0,"hold":true,"fs":[1,1,1,1,1,1.2,1.2,1.2,1.2,1.2,1.14,1.07,1.01,1,1],"fax":[54.49,54.49,54.49,54.49,54.49,53.24,53.24,53.24,53.24,53.24,53.31,53.89,53.97,54.49,54.99]},"player_mine":{"src":"sheets/player_mine.webp","fw":96,"fh":144,"n":16,"cols":16,"fps":15.0,"scale":2.2857,"ax":55.0,"ay":140,"mode":"once","blend":"normal","fade":0,"hold":true,"fs":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1.15],"fax":[54.49,54.99,54.99,54.99,54.99,54.99,54.99,54.99,54.99,54.99,54.49,54.49,54.49,54.49,54.49,52.29]},"player_fish_idle":{"src":"sheets/player_fish_idle.webp","fw":96,"fh":144,"n":40,"cols":16,"fps":10,"scale":1.6619,"ax":48.72,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_fish_cast":{"src":"sheets/player_fish_cast.webp","fw":96,"fh":144,"n":40,"cols":16,"fps":10,"scale":1.3516,"ax":45.59,"ay":142,"mode":"once","blend":"normal","fade":0},"player_fish_wait":{"src":"sheets/player_fish_wait.webp","fw":96,"fh":144,"n":50,"cols":16,"fps":10,"scale":1.3786,"ax":41.6,"ay":140,"mode":"loop","blend":"normal","fade":0},"player_fish_reel":{"src":"sheets/player_fish_reel.webp","fw":96,"fh":144,"n":50,"cols":16,"fps":10,"scale":1.3786,"ax":31.1,"ay":141,"mode":"loop","blend":"normal","fade":0}}};
+/* Pixel World Asset Atlas — Synchronized with gamepixel-openw-main/assets/ */
+window.PW_ATLAS={
+  "version":"P9B_SYNCED_SHEETS",
+  "shipScale":2,
+  "stills":{
+    "tile_grass":{"src":"processed/tile_grass.png","w":130,"h":67,"scale":2,"ax":65,"ay":34},
+    "tile_block":{"src":"processed/tile_block.png","w":130,"h":86,"scale":2,"ax":65,"ay":37},
+    "tree_oak":{"src":"processed/tree_oak.png","w":242,"h":244,"scale":2,"ax":121,"ay":235},
+    "tree_ancient":{"src":"processed/tree_ancient.png","w":274,"h":290,"scale":2,"ax":137,"ay":261},
+    "bush_berry":{"src":"processed/bush_berry.png","w":99,"h":96,"scale":2,"ax":50,"ay":88},
+    "rock_boulder":{"src":"processed/rock_boulder.png","w":88,"h":84,"scale":2,"ax":44,"ay":74},
+    "rock_cluster":{"src":"processed/rock_cluster.png","w":138,"h":120,"scale":2,"ax":69,"ay":108},
+    "house_starter":{"src":"processed/house_starter.png","w":420,"h":400,"scale":2,"ax":210,"ay":320},
+    "fence":{"src":"processed/fence.png","w":88,"h":92,"scale":2,"ax":44,"ay":74},
+    "bridge":{"src":"processed/bridge.png","w":240,"h":162,"scale":2,"ax":120,"ay":97},
+    "shrine":{"src":"processed/shrine.png","w":220,"h":211,"scale":2,"ax":110,"ay":148},
+    "chest":{"src":"processed/chest.png","w":88,"h":87,"scale":2,"ax":44,"ay":74},
+    "crystal_ore":{"src":"processed/crystal_ore.png","w":125,"h":112,"scale":2,"ax":62,"ay":99},
+    "item_log":{"src":"processed/item_log.png","w":68,"h":53,"scale":2,"ax":34,"ay":32},
+    "item_berries":{"src":"processed/item_berries.png","w":60,"h":60,"scale":2,"ax":30,"ay":36},
+    "vfx_spark":{"src":"processed/vfx_spark.png","w":144,"h":144,"scale":2,"ax":72,"ay":72},
+    "npc_moss_still":{"src":"processed/npc_moss_still.png","w":79,"h":132,"scale":2,"ax":40,"ay":128},
+    "player_still":{"src":"processed/player_still.png","w":55,"h":124,"scale":2,"ax":28,"ay":120},
+    "deer_still":{"src":"processed/deer_still.png","w":71,"h":104,"scale":2,"ax":36,"ay":101},
+    "flame_still":{"src":"processed/flame_still.png","w":64,"h":88,"scale":2,"ax":32,"ay":84},
+    "tree_stump":{"src":"processed/tree_stump.png","w":131,"h":64,"scale":2,"ax":66,"ay":60},
+    "portrait_moss":{"src":"processed/portrait_moss.png","w":112,"h":112,"scale":2,"ax":0,"ay":0}
+  },
+  "anims":{
+    /* Base & Legacy Character Sheets */
+    "player_greeting":{"src":"sheets/player_greeting.webp","fw":96,"fh":144,"n":35,"cols":16,"fps":10.0,"scale":2.304,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},
+    "player_gathering":{"src":"sheets/player_gathering.webp","fw":96,"fh":144,"n":39,"cols":16,"fps":10.0,"scale":2.304,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},
+    "moss_idle":{"src":"sheets/moss_idle.webp","fw":96,"fh":144,"n":20,"cols":16,"fps":10.0,"scale":2.1818,"ax":48.0,"ay":140,"mode":"loop","blend":"normal","fade":0},
+    "deer_idle":{"src":"sheets/deer_idle.webp","fw":96,"fh":128,"n":26,"cols":16,"fps":7.5,"scale":2.4151,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},
+    "deer_walk":{"src":"sheets/deer_walk.webp","fw":96,"fh":128,"n":40,"cols":16,"fps":15.0,"scale":2.4381,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},
+
+    /* Player Directional Sheets (_a = Left, _b = Right) */
+    "player_walk_a":{"src":"sheets/player_walk_a.webp","autoGrid":true,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_walk_b":{"src":"sheets/player_walk_b.webp","autoGrid":true,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_run_a":{"src":"sheets/player_run_a.webp","autoGrid":true,"targetH":64,"fps":15,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_run_b":{"src":"sheets/player_run_b.webp","autoGrid":true,"targetH":64,"fps":15,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_walk_down_a":{"src":"sheets/player_walk_down_a.webp","autoGrid":true,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_walk_down_b":{"src":"sheets/player_walk_down_b.webp","autoGrid":true,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_walk_up_a":{"src":"sheets/player_walk_up_a.webp","autoGrid":true,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_walk_up_b":{"src":"sheets/player_walk_up_b.webp","autoGrid":true,"targetH":64,"fps":11,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_chop":{"src":"sheets/player_chop.webp","autoGrid":true,"targetH":64,"fps":12,"mode":"once","blend":"normal","fade":0,"hold":true,"deMatte":true},
+    "player_mine":{"src":"sheets/player_mine.webp","autoGrid":true,"targetH":64,"fps":12,"mode":"once","blend":"normal","fade":0,"hold":true,"deMatte":true},
+    "player_fish_idle":{"src":"sheets/player_fish_idle.webp","autoGrid":true,"targetH":64,"fps":8,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "player_fish_cast":{"src":"sheets/player_fish_cast.webp","autoGrid":true,"targetH":64,"fps":10,"mode":"once","blend":"normal","fade":0,"deMatte":true},
+
+    /* Female NPC (Villager Clara) — 4 Directions (Idle, Walk, Run) */
+    "npc_female_idle_down":{"src":"sheets/npc_female_idle_down.webp","autoGrid":true,"targetH":64,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_idle_left":{"src":"sheets/npc_female_idle_left.webp","autoGrid":true,"targetH":64,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_idle_right":{"src":"sheets/npc_female_idle_right.webp","autoGrid":true,"targetH":64,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_idle_up":{"src":"sheets/npc_female_idle_up.webp","autoGrid":true,"targetH":64,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_walk_down":{"src":"sheets/npc_female_walk_down.webp","autoGrid":true,"targetH":64,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_walk_left":{"src":"sheets/npc_female_walk_left.webp","autoGrid":true,"targetH":64,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_walk_right":{"src":"sheets/npc_female_walk_right.webp","autoGrid":true,"targetH":64,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_walk_up":{"src":"sheets/npc_female_walk_up.webp","autoGrid":true,"targetH":64,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_run_down":{"src":"sheets/npc_female_run_down.webp","autoGrid":true,"targetH":64,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_run_left":{"src":"sheets/npc_female_run_left.webp","autoGrid":true,"targetH":64,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_run_right":{"src":"sheets/npc_female_run_right.webp","autoGrid":true,"targetH":64,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_female_run_up":{"src":"sheets/npc_female_run_up.webp","autoGrid":true,"targetH":64,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+
+    /* Male NPC (Forester Bram) — 4 Directions (Idle, Walk, Run) */
+    "npc_male_idle_down":{"src":"sheets/npc_male_idle_down.webp","autoGrid":true,"targetH":66,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_idle_left":{"src":"sheets/npc_male_idle_left.webp","autoGrid":true,"targetH":66,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_idle_right":{"src":"sheets/npc_male_idle_right.webp","autoGrid":true,"targetH":66,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_idle_up":{"src":"sheets/npc_male_idle_up.webp","autoGrid":true,"targetH":66,"fps":7,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_walk_down":{"src":"sheets/npc_male_walk_down.webp","autoGrid":true,"targetH":66,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_walk_left":{"src":"sheets/npc_male_walk_left.webp","autoGrid":true,"targetH":66,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_walk_right":{"src":"sheets/npc_male_walk_right.webp","autoGrid":true,"targetH":66,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_walk_up":{"src":"sheets/npc_male_walk_up.webp","autoGrid":true,"targetH":66,"fps":10,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_run_down":{"src":"sheets/npc_male_run_down.webp","autoGrid":true,"targetH":66,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_run_left":{"src":"sheets/npc_male_run_left.webp","autoGrid":true,"targetH":66,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_run_right":{"src":"sheets/npc_male_run_right.webp","autoGrid":true,"targetH":66,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "npc_male_run_up":{"src":"sheets/npc_male_run_up.webp","autoGrid":true,"targetH":66,"fps":14,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+
+    /* 3 Tree Sway Animations, Animated Tree Stump, Berry Bush & Campfire/Fireflies */
+    "tree_small_sway":{"src":"sheets/tree_small_sway.webp","autoGrid":true,"targetH":98,"fps":7.5,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "tree_medium_sway":{"src":"sheets/tree_medium_sway.webp","autoGrid":true,"targetH":126,"fps":7.5,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "tree_large_sway":{"src":"sheets/tree_large_sway.webp","autoGrid":true,"targetH":154,"fps":7.5,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "tree_stump_anim":{"src":"sheets/tree_stump_anim.webp","autoGrid":true,"targetH":34,"fps":5,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "bush_sway":{"src":"sheets/bush_sway.webp","fw":128,"fh":128,"n":32,"cols":16,"fps":7.5,"scale":2.6392,"ax":64.0,"ay":124,"mode":"loop","blend":"normal","fade":0},
+    "campfire":{"src":"sheets/campfire.webp","fw":96,"fh":128,"n":48,"cols":16,"fps":15.0,"scale":2.7234,"ax":48.0,"ay":124,"mode":"loop","blend":"normal","fade":0},
+    "fireflies":{"src":"sheets/fireflies.webp","fw":160,"fh":160,"n":30,"cols":16,"fps":30.0,"scale":1.0667,"ax":80.0,"ay":156,"mode":"loop","blend":"add","fade":4},
+
+    /* Processed Multi-Cell Sets (Farm Plots, Crops, Ores, Fences, Bridges) */
+    "tile_farm_empty":{"src":"processed/tile_farm_empty.webp","autoGrid":true,"targetH":32,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true,"centerPivot":true},
+    "tile_farm_plowed":{"src":"processed/tile_farm_plowed.webp","autoGrid":true,"targetH":32,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true,"centerPivot":true},
+    "tile_farm_watered":{"src":"processed/tile_farm_watered.webp","autoGrid":true,"targetH":32,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true,"centerPivot":true},
+    "crop_seeds":{"src":"processed/crop_seeds.webp","autoGrid":true,"targetH":26,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "crop_sprout":{"src":"processed/crop_sprout.webp","autoGrid":true,"targetH":34,"fps":4,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "crop_mature":{"src":"processed/crop_mature.webp","autoGrid":true,"targetH":44,"fps":4,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "crop_harvest":{"src":"processed/crop_harvest.webp","autoGrid":true,"targetH":48,"fps":5,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "ore_item_set":{"src":"processed/ore_item_set.webp","cols":4,"rows":2,"n":8,"targetH":44,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "fence_set":{"src":"processed/fence_set.webp","autoGrid":true,"targetH":46,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true},
+    "bridge_set":{"src":"processed/bridge_set.webp","autoGrid":true,"targetH":86,"fps":0,"mode":"loop","blend":"normal","fade":0,"deMatte":true,"centerPivot":true}
+  }
+};
