@@ -157,9 +157,13 @@ const GateManager={
       }
     }
     if(Math.hypot(x-api.SPAWN.x,y-api.SPAWN.y)<3.8)return false;
-    if(Math.hypot(x-50,y-14)<7.5)return false;
+    const WMr=PW.worldmap;
+    if(WMr)for(const[ox,oy]of[[0,0],[1,0],[0,1],[1,1]]){const tt=WMr.terrainAt(x+ox,y+oy);if(tt!=='grass'&&tt!=='rockfloor')return false;}
+    if(WMr&&(WMr.reserved(x,y)||WMr.reserved(x+1,y+1)||WMr.reserved(x-1,y-1)))return false;
+    if(Math.hypot(x-(WMr?WMr.SHRINE.x:50),y-(WMr?WMr.SHRINE.y-3:14))<12)return false;
     if(Math.hypot(x-api.npc.x,y-api.npc.y)<4.5)return false;
     if(Math.hypot(x-api.anglerNpc.x,y-api.anglerNpc.y)<4.5)return false;
+    if(api.fishSpots)for(const sp of [...api.fishSpots.west,...api.fishSpots.east])if(Math.hypot(sp.x-x,sp.y-y)<9)return false;
     for(const g of this.gates){
       if(Math.hypot(g.x-(x+0.5),g.y-(y+0.5))<10)return false;
     }

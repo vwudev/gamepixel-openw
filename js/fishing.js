@@ -477,7 +477,7 @@ class FishingSystem{
       return{id:'player_fish_wait',once:false,flip};
     }
     if(this.state==='BITE'&&AS&&AS.anim('player_fish_idle')){
-      return{id:'player_fish_idle',once:false,flip};
+      return{id:'player_fish_idle',once:false,flip:!flip}; // sheet is drawn facing left, unlike cast/wait/reel
     }
     if((this.state==='FIGHT'||this.state==='CATCH')&&AS&&AS.anim('player_fish_reel')){
       const fps=this.state==='FIGHT'?16:12;
@@ -498,10 +498,11 @@ class FishingSystem{
     const frameTime=pa&&pa.once?pa.t:Math.max(0,elapsed-(player.animT0||elapsed));
     const frame=animAsset&&SP?SP.frame(animId,frameTime,pa&&pa.once?pa.fps:undefined):null;
     const tip=frame?detectFrameTip(animId,frame.i):null;
+    const eff=pa?pa.flip:flip;
     if(tip&&animAsset){
       const scale=1/(animAsset.e.scale||1);
       return{
-        x:pp.x+(flip?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale,
+        x:pp.x+(eff?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale,
         y:pp.y+(tip.y-animAsset.e.ay)*scale
       };
     }
@@ -598,7 +599,8 @@ class FishingSystem{
     c.fillStyle='#4ade80';c.font='bold 10px ui-monospace,monospace';
     c.fillText(activeAnim,16,158);
     c.fillStyle='#94a3b8';
-    c.fillText('96×144 · scale: 2.304',16,172);
+    const ea=PW.assets&&PW.assets.anim(activeAnim);
+    c.fillText('96×144 · scale: '+(ea?ea.e.scale:'?'),16,172);
 
     const tipX=pxX+18,tipY=pxY-46,bx=220,by=96;
     c.strokeStyle='rgba(244,241,222,0.9)';c.lineWidth=1.2;

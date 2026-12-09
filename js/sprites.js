@@ -30,7 +30,9 @@ S.frame=function(id,t,fps){
 };
 S.anim=function(ctx,id,t,x,y,o){
   const f=S.frame(id,t+((o&&o.phase)||0),o&&o.fps);if(!f)return false;o=o||{};
-  const e=f.a.e,k=(o.scale||1)/e.scale,col=f.i%e.cols,row=((f.i/e.cols)|0)+(e.row0||0);
+  const e=f.a.e,col=f.i%e.cols,row=((f.i/e.cols)|0)+(e.row0||0);
+  // P8.2: optional per-frame scale (e.fs) and foot anchor (e.fax) for sheets whose frames were baked at different sizes
+  const k=(o.scale||1)/e.scale*((e.fs&&e.fs[f.i])||1),axf=(e.fax&&e.fax[f.i]!=null)?e.fax[f.i]:e.ax;
   let alpha=o.alpha==null?1:o.alpha;
   if(e.fade){const d=Math.min(f.i,e.n-1-f.i);if(d<e.fade)alpha*=(d+1)/(e.fade+1);}
   ctx.save();ctx.globalAlpha=alpha;if(e.blend==='add')ctx.globalCompositeOperation='lighter';
@@ -38,7 +40,7 @@ S.anim=function(ctx,id,t,x,y,o){
   const sx=col*e.fw,sy=row*e.fh;
   if(sx<0||sy<0||sx+e.fw>f.a.im.naturalWidth||sy+e.fh>f.a.im.naturalHeight){ctx.restore();return false;}
   ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(f.a.im,sx,sy,e.fw,e.fh,-e.ax*k,-e.ay*k,e.fw*k,e.fh*k);ctx.restore();return true;
+  ctx.drawImage(f.a.im,sx,sy,e.fw,e.fh,-axf*k,-e.ay*k,e.fw*k,e.fh*k);ctx.restore();return true;
 };
 S.shadow=function(ctx,x,y,rx,a){ctx.save();ctx.globalAlpha=a==null?.28:a;ctx.fillStyle='#0b1410';ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y),rx,rx*.4,0,0,6.2832);ctx.fill();ctx.restore();};
 S.glow=function(ctx,x,y,r,a,col){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col||'rgba(255,170,70,1)');g.addColorStop(1,'rgba(255,120,30,0)');ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);ctx.restore();};

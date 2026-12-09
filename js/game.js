@@ -12,53 +12,14 @@ const C={
   skin:'#e8b98a',cloth:'#3b6fc4',clothDark:'#27478a',cream:'#f4f1de'
 };
 
-// 1. MAP EXPANSION (100x100 ISOMETRIC ZONES, RIVER-TO-LAKE, BANK-TO-BANK BRIDGES)
-const TILE_W=64,TILE_H=32,MAP=100,SEED=1337;
-const SPAWN={x:50,y:51};
-
-function isLakeOrRiver(x,y){
-  const dxW=(x-21)/8.8,dyW=(y-50)/9.2;
-  if(dxW*dxW+dyW*dyW<=1.0)return true;
-  const dxE=(x-79)/8.8,dyE=(y-50)/9.2;
-  if(dxE*dxE+dyE*dyE<=1.0)return true;
-  if(x>=24&&x<=76){
-    const ry=66+Math.sin((x-50)*0.11)*1.8;
-    if(Math.abs(y-ry)<=1.35)return true;
-  }
-  if(y>=22&&y<=43){
-    const bx=74+Math.sin((y-33)*0.22)*1.5;
-    if(Math.abs(x-bx)<=1.15)return true;
-  }
-  return false;
-}
-
-const BRIDGES=[
-  {x:50.0,y:66.0,hw:1.75,hh:3.1,dir:'ns'},
-  {x:30.2,y:50.0,hw:3.4,hh:1.65,dir:'ew'},
-  {x:69.8,y:50.0,hw:3.4,hh:1.65,dir:'ew'},
-  {x:74.0,y:33.0,hw:3.0,hh:1.65,dir:'ew'}
-];
-
-function onBridge(x,y){
-  for(const b of BRIDGES){
-    if(Math.abs(x-b.x)<=b.hw&&Math.abs(y-b.y)<=b.hh)return b;
-  }
-  return null;
-}
-
-function nearBridgeApproach(x,y){
-  for(const b of BRIDGES){
-    if(Math.abs(x-b.x)<=b.hw+2.4&&Math.abs(y-b.y)<=b.hh+2.4)return true;
-  }
-  return false;
-}
-
-const inWater=(x,y)=>isLakeOrRiver(x,y)&&!onBridge(x,y);
-const reservedAt=(x,y)=>isLakeOrRiver(x,y)||!!onBridge(x,y)||nearBridgeApproach(x,y)||
-  (x>=38&&x<=62&&y>=38&&y<=60)||
-  (x>=40&&x<=60&&y>=6&&y<=22)||
-  (Math.abs(x-50)<=3&&y>=17&&y<=86)||
-  (Math.abs(y-50)<=3&&x>=24&&x<=76);
+// 1. AUTHORED WORLD (150x150, fixed layout - see js/worldmap.js)
+const WM=PW.worldmap;
+const TILE_W=64,TILE_H=32,MAP=WM.MAP,SEED=1337;
+const SPAWN={x:WM.SPAWN.x,y:WM.SPAWN.y};
+const BRIDGES=WM.BRIDGES;
+const onBridge=WM.onBridge;
+const nearBridgeApproach=WM.nearBridgeApproach;
+const inWater=(x,y)=>WM.isWater(x,y)&&!WM.onBridge(x,y);
 
 const AU=window.PW&&window.PW.audio||{sfx(){},unlock(){},water(){},configure(){},stats:{sfx:{}}};
 let rawDt=0,W=640,H=360,dpr=1,last=0,elapsed=0,fps=0,frames=0,fpsTime=0,dprCap=2;
@@ -80,12 +41,12 @@ const hash=(x,y)=>{let n=(x*374761393+y*668265263+SEED*1442695041)|0;n=(n^(n>>>1
 function randGen(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
 
 let world=[],tileGrid=[],waterDepth=new Uint8Array(MAP*MAP),resources=[],decor=[];
-let npc={x:52,y:50,name:'Elder Moss',lines:[
+let npc={x:WM.NPC.x,y:WM.NPC.y,name:'Elder Moss',lines:[
   'Welcome to the expanded Pixel World, traveler!',
   'Chop trees, mine stones, pick berries, or craft a Fishing Rod at the campfire to fish in the East and West lakes.',
   'Watch out for glowing Rift Gates! Step up and press E to enter procedural 50x50 dungeons.'
 ]};
-let anglerNpc={x:33.5,y:48.5,name:'Angler Finn',lines:[
+let anglerNpc={x:WM.ANGLER.x,y:WM.ANGLER.y,name:'Angler Finn',lines:[
   'Ahoy! The West and East lakes teem with 9 species of fish.',
   'Craft a Fishing Rod at the village campfire (2 Wood + 1 Stone), face the shoreline, and press E or Space to cast!',
   'When a fish bites, keep the marker in the green zone and reel it in!'
@@ -96,12 +57,6 @@ let colGrid=null,resGrid=null;
 const CHUNK_SIZE=20,CHUNKS_PER_SIDE=Math.ceil(MAP/CHUNK_SIZE);
 const groundChunks=new Map();
 
-const clearOf=(x,y,r)=>{
-  if(reservedAt(x,y))return false;
-  for(const o of resources)if(Math.hypot(o.x-x,o.y-y)<r)return false;
-  for(const s of structs)if(Math.hypot(s.x-x,s.y-y)<(s.clear||2)+r-2)return false;
-  return Math.hypot(x-SPAWN.x,y-SPAWN.y)>=3.5&&Math.hypot(x-npc.x,y-npc.y)>=3.5&&Math.hypot(x-anglerNpc.x,y-anglerNpc.y)>=3.0;
-};
 function grid(n,r){const c=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++)c.push([i-(n-1)/2,j-(n-1)/2,r]);return c;}
 
 function rebuildSpatialGrids(){
@@ -131,7 +86,9 @@ function buildMinimapCache(){
       if(!t)continue;
       if(t.type==='water')c.fillStyle=waterDepth[idx]===1?'#5ec8e5':'#247ba0';
       else if(t.type==='dirt')c.fillStyle='#a8774a';
-      else if(t.type==='stone')c.fillStyle='#78828e';
+      else if(t.type==='field')c.fillStyle='#7a5232';
+      else if(t.type==='rockfloor')c.fillStyle='#78828e';
+      else if(t.type==='sand')c.fillStyle='#d9c88f';
       else c.fillStyle=(x+y)%2===0?'#4c9441':'#428439';
       c.fillRect(x,y,1,1);
     }
@@ -145,53 +102,37 @@ function buildMinimapCache(){
   minimapCache=cv;
 }
 
-function placeScenery(rng){
-  structs=[];deer=[];fx=[];flies=[];
-  const add=s=>{structs.push(s);decor=decor.filter(d=>Math.hypot(d.x-s.x,d.y-s.y)>(s.clear||2));return s;};
-
-  add({kind:'house',x:42,y:42,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
-  add({kind:'house',x:58,y:42,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
-  add({kind:'house',x:42,y:57,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
-  add({kind:'house',x:58,y:57,still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)});
-
-  for(let k=0;k<4;k++){
-    add({kind:'fence',x:45.5+k,y:41,still:'fence',clear:.6,col:[[0,0,10]]});
-    add({kind:'fence',x:45.5+k,y:58,still:'fence',clear:.6,col:[[0,0,10]]});
-  }
-
-  add({kind:'campfire',x:50,y:48.5,clear:1.2,col:[[0,0,10]],prompt:'Craft at campfire',reach:48,onUse:openCraft});
-  flies.push({x:51,y:47.5});
-
-  add({kind:'world_tree',x:50,y:11.5,still:'tree_ancient',scale:2.35,shadow:135,clear:4.5,col:grid(3,24)});
-  add({kind:'shrine',x:50,y:17,still:'shrine',scale:1.45,shadow:62,clear:3.0,col:[[0,0,26]],prompt:'Examine shrine',promptFn:shrinePrompt,onUse:shrineUse,reach:54,idx:0,
+const STRUCT_DEF={
+  house:o=>({still:'house_starter',bias:.9,shadow:78,clear:3.5,col:grid(3,19)}),
+  fence:o=>({still:'fence',clear:.6,col:[[0,0,10]],flip:!!o.flip}),
+  campfire:o=>({clear:1.2,col:[[0,0,10]],prompt:'Craft at campfire',reach:48,onUse:(...a)=>openCraft(...a)}),
+  world_tree:o=>({still:'tree_ancient',scale:2.35,shadow:135,clear:4.5,col:grid(3,24)}),
+  shrine:o=>({still:'shrine',scale:1.45,shadow:62,clear:3.0,col:[[0,0,26]],prompt:'Examine shrine',promptFn:(...a)=>shrinePrompt(...a),onUse:(...a)=>shrineUse(...a),reach:54,idx:0,
     lines:[
       'The crystal hums beneath the towering World Tree. Ancient roots coil around the stone altar.',
-      'Faint emerald sparks drift upward, resonating with the waters of the East and West lakes.',
+      'Faint emerald sparks drift upward, resonating with the waters of the lakes.',
       'Bring crystals from the southern bank and rare fish from the lakes to awaken the Shrine.'
-    ]
-  });
-  flies.push({x:50,y:16},{x:48,y:13},{x:52,y:13});
+    ]}),
+  ancient:o=>({still:'tree_ancient',scale:o.scale||1,shadow:o.scale>1?74:64,clear:3,col:[[0,0,18]]}),
+  rocks:o=>({still:'rock_cluster',shadow:36,clear:2.5,col:[[0,0,15]],flip:!!o.flip}),
+  prop:o=>({still:o.still,clear:1.2,col:o.still==='item_log'?[]:[[0,0,12]],flip:false})
+};
+const RES_DEF={
+  tree:{charges:3,max:3,respawn:0,action:1.5,collider:8},
+  rock:{charges:3,max:3,respawn:0,action:2,collider:8},
+  bush:{charges:2,max:2,respawn:0,action:1,collider:0},
+  crystal:{charges:3,max:3,respawn:0,action:3,collider:8}
+};
+let fishSpots={west:[],east:[]},botSpawns=[];
 
-  add({kind:'ancient',x:42,y:14.5,still:'tree_ancient',scale:1.25,shadow:74,clear:3,col:[[0,0,18]]});
-  add({kind:'ancient',x:58,y:14.5,still:'tree_ancient',scale:1.25,shadow:74,clear:3,col:[[0,0,18]]});
-  add({kind:'ancient',x:16,y:20,still:'tree_ancient',shadow:64,clear:3,col:[[0,0,18]]});
-  add({kind:'ancient',x:84,y:20,still:'tree_ancient',shadow:64,clear:3,col:[[0,0,18]]});
-
-  for(let i=0,n=0;i<260&&n<14;i++){
-    const x=6+rng()*(MAP-12),y=6+rng()*(MAP-12);
-    if(clearOf(x,y,3.2)&&decor.every(d=>Math.hypot(d.x-x,d.y-y)>2.5)){
-      add({kind:'rocks',x,y,still:'rock_cluster',shadow:36,clear:2.5,col:[[0,0,15]],flip:rng()<.5});
-      n++;
-    }
+function placeScenery(lay){
+  structs=[];deer=[];fx=[];flies=[];
+  for(const o of lay.structs){
+    const d=STRUCT_DEF[o.kind];if(!d)continue;
+    structs.push(Object.assign({kind:o.kind,x:o.x,y:o.y},d(o)));
   }
-
-  const deerHomes=[[36,32],[64,32],[34,74],[66,74],[22,26],[78,26]];
-  deerHomes.forEach(([hx,hy],n)=>{
-    deer.push({x:hx,y:hy,hx,hy,state:'idle',timer:1+rng()*3,tx:hx,ty:hy,flip:false,id:n,rng:randGen(SEED+77+n)});
-  });
-
-  const b=resources.find(r=>r.kind==='bush');
-  if(b)flies.push({x:b.x,y:b.y});
+  lay.deer.forEach(d=>deer.push({x:d.x,y:d.y,hx:d.x,hy:d.y,state:'idle',timer:1+(d.id%4),tx:d.x,ty:d.y,flip:false,id:d.id,rng:randGen(SEED+77+d.id)}));
+  for(const f of lay.flies)flies.push({x:f.x,y:f.y});
 }
 
 function buildWorld(){
@@ -202,20 +143,7 @@ function buildWorld(){
 
   for(let y=0;y<MAP;y++){
     for(let x=0;x<MAP;x++){
-      const h=hash(x,y);
-      let type=h%19===0?'stone':(h%2?'grass':'grass2');
-
-      const inPlaza=x>=45&&x<=55&&y>=45&&y<=55;
-      const onNorthRoad=Math.abs(x-50)<=1&&y>=17&&y<=45;
-      const onSouthRoad=Math.abs(x-50)<=1&&y>=55&&y<=86;
-      const onEastWestRoad=Math.abs(y-50)<=1&&x>=26&&x<=74;
-      const onBrookRoad=Math.abs(y-33)<=1&&x>=69&&x<=79;
-      const onShrineCourt=Math.hypot(x-50,y-15)<=6.2;
-
-      if(inPlaza||onNorthRoad||onSouthRoad||onEastWestRoad||onBrookRoad||onShrineCourt||onBridge(x,y))type='dirt';
-      if(isLakeOrRiver(x,y))type='water';
-
-      const t={x,y,type};
+      const t={x,y,type:WM.terrainAt(x,y)};
       world.push(t);
       tileGrid[y*MAP+x]=t;
     }
@@ -225,57 +153,24 @@ function buildWorld(){
     for(let x=0;x<MAP;x++){
       if(tileGrid[y*MAP+x].type!=='water'){waterDepth[y*MAP+x]=0;continue;}
       let nearLand=false;
-      for(let dy=-1;dy<=1;dy++){
+      for(let dy=-1;dy<=1&&!nearLand;dy++){
         for(let dx=-1;dx<=1;dx++){
           const nx=x+dx,ny=y+dy;
-          if(nx>=0&&ny>=0&&nx<MAP&&ny<MAP&&tileGrid[ny*MAP+nx].type!=='water'){
-            nearLand=true;break;
-          }
+          if(nx>=0&&ny>=0&&nx<MAP&&ny<MAP&&tileGrid[ny*MAP+nx].type!=='water'){nearLand=true;break;}
         }
-        if(nearLand)break;
       }
       waterDepth[y*MAP+x]=nearLand?1:2;
     }
   }
 
-  const rng=randGen(SEED),placed=[];
-  const farFromAll=(x,y,minD)=>{
-    if(reservedAt(x,y))return false;
-    if(Math.hypot(x-SPAWN.x,y-SPAWN.y)<4||Math.hypot(x-npc.x,y-npc.y)<3.5||Math.hypot(x-anglerNpc.x,y-anglerNpc.y)<3.0)return false;
-    for(const p of placed)if(Math.hypot(p.x-x,p.y-y)<minD)return false;
-    return true;
-  };
-  function freeInZone(xMin,xMax,yMin,yMax,minD=3.6){
-    for(let i=0;i<400;i++){
-      const x=xMin+Math.floor(rng()*(xMax-xMin));
-      const y=yMin+Math.floor(rng()*(yMax-yMin));
-      if(!farFromAll(x,y,minD))continue;
-      const pt={x,y};placed.push(pt);return pt;
-    }
-    return null;
-  }
-
-  for(let i=0;i<16;i++){const p=freeInZone(8,38,10,36,4.0);if(p)resources.push({...p,kind:'tree',charges:3,max:3,respawn:0,action:1.5,collider:8});}
-  for(let i=0;i<16;i++){const p=freeInZone(62,92,10,38,4.0);if(p)resources.push({...p,kind:'tree',charges:3,max:3,respawn:0,action:1.5,collider:8});}
-  for(let i=0;i<12;i++){const p=freeInZone(10,40,71,90,3.8);if(p)resources.push({...p,kind:'rock',charges:3,max:3,respawn:0,action:2,collider:8});}
-  for(let i=0;i<12;i++){const p=freeInZone(60,90,71,90,3.8);if(p)resources.push({...p,kind:'rock',charges:3,max:3,respawn:0,action:2,collider:8});}
-  for(let i=0;i<22;i++){const p=freeInZone(12,88,14,84,3.8);if(p)resources.push({...p,kind:'bush',charges:2,max:2,respawn:0,action:1,collider:0});}
-  for(let i=0;i<28;i++){const p=freeInZone(5,95,6,94,4.4);if(p)decor.push({...p,kind:'tree'});}
-
-  const crystalSpots=[
-    [43,72],[57,72],[47,77],[53,79],[37,75],[63,75],
-    [39,22],[61,22],[33,18],[67,18]
-  ];
-  for(const [tx,ty] of crystalSpots){
-    if(!reservedAt(tx,ty)){
-      resources.push({x:tx,y:ty,kind:'crystal',charges:3,max:3,respawn:0,action:3,collider:8});
-      decor=decor.filter(d=>Math.hypot(d.x-tx,d.y-ty)>3.0);
-    }
-  }
+  const lay=WM.layout();
+  for(const r of lay.resources)resources.push(Object.assign({x:r.x,y:r.y,kind:r.kind},RES_DEF[r.kind]));
+  for(const d of lay.decor)decor.push({x:d.x,y:d.y,kind:'tree'});
+  fishSpots=lay.fishSpots;botSpawns=lay.botSpawns;
 
   waterTiles=world.filter(t=>t.type==='water');
   world.sort((a,b)=>(a.x+a.y)-(b.x+b.y));
-  placeScenery(rng);
+  placeScenery(lay);
   rebuildSpatialGrids();
   buildMinimapCache();
 }
@@ -304,21 +199,32 @@ function poly(points,fill,stroke=C.outline,c=ctx){
   if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.stroke();}
 }
 
+const TILE_OV={dirt:[C.dirt,.72],field:['#6e4529',.85],rockfloor:['#7c8694',.8],sand:['#e6d79f',.82]};
 function tile(t,c=ctx,x,y){
   if(x===undefined){const p=screenPos(t.x,t.y);x=Math.round(p.x);y=Math.round(p.y);}
   const edge=t.x===MAP-1||t.y===MAP-1;
+  const ov=TILE_OV[t.type];
   const ok=edge?SP.still(c,'tile_block',x,y):SP.still(c,'tile_grass',x,y,{flip:(hash(t.x,t.y)&1)===1});
   if(!ok){
-    poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],t.type==='dirt'?C.dirt:C.grass,C.outline,c);
-    c.fillStyle=t.type==='dirt'?C.dirtDark:C.grassLight;
+    poly([[x,y-16],[x+32,y],[x,y+16],[x-32,y]],ov?ov[0]:C.grass,C.outline,c);
+    c.fillStyle=ov?C.dirtDark:C.grassLight;
     c.fillRect(x-16,y-4,3,2);
     return;
   }
-  if(t.type==='dirt'){
-    c.save();c.globalAlpha=.72;
-    poly([[x,y-15],[x+30,y],[x,y+15],[x-30,y]],C.dirt,null,c);
+  if(ov){
+    c.save();c.globalAlpha=ov[1];
+    poly([[x,y-15],[x+30,y],[x,y+15],[x-30,y]],ov[0],null,c);
     c.restore();
-    c.fillStyle=C.dirtDark;c.fillRect(x-1,y+8,3,2);
+    if(t.type==='field'){
+      c.fillStyle='rgba(38,20,8,.38)';
+      c.fillRect(x-14,y-5,28,1);c.fillRect(x-14,y+1,28,1);c.fillRect(x-10,y+7,20,1);
+    }else if(t.type==='rockfloor'){
+      c.fillStyle='rgba(40,48,60,.35)';c.fillRect(x-9+(hash(t.x,t.y)%9),y-2,4,2);c.fillRect(x+6-(hash(t.y,t.x)%7),y+5,3,2);
+    }else if(t.type==='sand'){
+      c.fillStyle='rgba(140,110,60,.3)';c.fillRect(x-8+(hash(t.x,t.y)%11),y+1,2,1);
+    }else{
+      c.fillStyle=C.dirtDark;c.fillRect(x-1,y+8,3,2);
+    }
   }
 }
 
@@ -624,11 +530,12 @@ function drawMinimap(force=false){
   minimapTimer=0.08;
   const mm=$('minimap');
   if(!mm||!minimapCache)return;
+  if(mm.width!==MAP||mm.height!==MAP){mm.width=MAP;mm.height=MAP;}
   const mc=mm.getContext('2d');
   mc.clearRect(0,0,MAP,MAP);
   mc.drawImage(minimapCache,0,0);
 
-  mc.fillStyle='#fbbf24';mc.fillRect(48,11,5,5);
+  mc.fillStyle='#fbbf24';mc.fillRect(Math.round(WM.SHRINE.x)-2,Math.round(WM.SHRINE.y)-2,5,5);
   mc.fillStyle='#22c55e';mc.fillRect(Math.round(npc.x)-1,Math.round(npc.y)-1,3,3);
   mc.fillStyle='#38bdf8';mc.fillRect(Math.round(anglerNpc.x)-1,Math.round(anglerNpc.y)-1,3,3);
 
@@ -640,14 +547,7 @@ function drawMinimap(force=false){
   mc.fillStyle='#ef4444';mc.fillRect(px-1,py-1,3,3);
 }
 
-function getZoneLabel(x,y){
-  if(y<23&&x>=36&&x<=64)return'World Tree & Shrine';
-  if(x>=38&&x<=62&&y>=38&&y<=60)return'Central Village';
-  if(x<34&&y>=38&&y<=62)return'Western Mirror Lake';
-  if(x>66&&y>=38&&y<=62)return'Eastern Sunburst Lake';
-  if(y>64)return'Southern Crystal Bank';
-  return'Whispering Woods';
-}
+function getZoneLabel(x,y){return WM.zoneLabel(x,y);}
 
 const renderQueue=[];
 function draw(){
@@ -1621,7 +1521,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)autosave();
 addEventListener('pagehide',autosave);
 
 PW.worldApi={
-  MAP,SPAWN,BRIDGES,FISH_TABLE,SHIRTS,npc,anglerNpc,
+  MAP,SPAWN,BRIDGES,FISH_TABLE,SHIRTS,npc,anglerNpc,SHRINE:WM.SHRINE,
+  get fishSpots(){return fishSpots;},get botSpawns(){return botSpawns;},
   get resources(){return resources;},
   get fx(){return fx;},
   get elapsed(){return elapsed;},

@@ -93,14 +93,7 @@ class BotManager{
     const taken=new Set();
     if(playerName)taken.add(String(playerName).trim().toLowerCase());
 
-    const spawnSpots=[
-      {x:46.5,y:52.0,lake:'west'},
-      {x:53.5,y:52.0,lake:'east'},
-      {x:49.0,y:45.5,lake:'west'},
-      {x:51.5,y:55.5,lake:'east'},
-      {x:37.0,y:50.0,lake:'west'},
-      {x:63.0,y:50.0,lake:'east'}
-    ];
+    const spawnSpots=(api.botSpawns&&api.botSpawns.length)?api.botSpawns:[{x:api.SPAWN.x,y:api.SPAWN.y+2,lake:'west'}];
 
     this.bots=[];
     for(let i=0;i<BOT_COUNT;i++){
@@ -148,34 +141,80 @@ class BotManager{
     bot.bubbleTimer=dur;
   }
 
+  // Walkability grid (1 tile cells), built once from the game's own collision test.
+  walkGrid(){
+    const api=PW.worldApi,N=api.MAP;
+    if(this._wg&&this._wgN===N)return this._wg;
+    const g=new Uint8Array(N*N);
+    const ok=(x,y)=>!api.blockedAt(x,y);
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      const cx=x+.5,cy=y+.5;
+      g[y*N+x]=(ok(cx,cy)&&ok(cx+.3,cy)&&ok(cx-.3,cy)&&ok(cx,cy+.3)&&ok(cx,cy-.3))?1:0;
+    }
+    this._wg=g;this._wgN=N;return g;
+  }
+
+  snapWalkable(g,N,x,y){
+    const gx=Math.max(0,Math.min(N-1,Math.floor(x))),gy=Math.max(0,Math.min(N-1,Math.floor(y)));
+    if(g[gy*N+gx])return[gx,gy];
+    for(let r=1;r<=8;r++){
+      let best=null,bd=1e9;
+      for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+        const nx=gx+dx,ny=gy+dy;
+        if(nx<0||ny<0||nx>=N||ny>=N||!g[ny*N+nx])continue;
+        const d=Math.hypot(nx+.5-x,ny+.5-y);if(d<bd){bd=d;best=[nx,ny];}
+      }
+      if(best)return best;
+    }
+    return null;
+  }
+
+  lineClear(x0,y0,x1,y1){
+    const api=PW.worldApi,d=Math.hypot(x1-x0,y1-y0),n=Math.max(1,Math.ceil(d/0.35));
+    for(let i=1;i<n;i++){
+      const t=i/n,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;
+      if(api.blockedAt(x,y)||api.blockedAt(x+.25,y)||api.blockedAt(x-.25,y)||api.blockedAt(x,y+.25)||api.blockedAt(x,y-.25))return false;
+    }
+    return true;
+  }
+
   planRoute(bot,tx,ty){
-    const pts=[];
-    let cx=bot.x,cy=bot.y;
-
-    // 1. West Lake Causeway (x ~ 30.2, y = 50.0)
-    if((cx<29.0&&tx>32.5)||(cx>32.5&&tx<29.0)){
-      if(cx<29.0){pts.push({x:26.5,y:50.0},{x:34.5,y:50.0});cx=34.5;cy=50.0;}
-      else{pts.push({x:34.5,y:50.0},{x:26.5,y:50.0});cx=26.5;cy=50.0;}
+    const api=PW.worldApi,N=api.MAP,g=this.walkGrid();
+    const s=this.snapWalkable(g,N,bot.x,bot.y),e=this.snapWalkable(g,N,tx,ty);
+    if(!s||!e){bot.waypoints=[{x:tx,y:ty}];return;}
+    // A* with 8-neighbour moves, octile heuristic
+    const si=s[1]*N+s[0],ei=e[1]*N+e[0];
+    const gs=new Float32Array(N*N).fill(1e9),from=new Int32Array(N*N).fill(-1),closed=new Uint8Array(N*N);
+    const heap=[[0,si]];gs[si]=0;
+    const hf=(x,y)=>{const dx=Math.abs(x-e[0]),dy=Math.abs(y-e[1]);return Math.max(dx,dy)+.414*Math.min(dx,dy);};
+    const push=(it)=>{heap.push(it);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p;}};
+    const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){let l=2*i+1,r=l+1,m=i;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m;}}return top;};
+    let found=false,guard=0;
+    while(heap.length&&guard++<60000){
+      const [,ci]=pop();if(closed[ci])continue;closed[ci]=1;
+      if(ci===ei){found=true;break;}
+      const cx=ci%N,cy=(ci/N)|0;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if(!dx&&!dy)continue;
+        const nx=cx+dx,ny=cy+dy;
+        if(nx<0||ny<0||nx>=N||ny>=N)continue;
+        const ni=ny*N+nx;if(!g[ni]||closed[ni])continue;
+        if(dx&&dy&&(!g[cy*N+nx]||!g[ny*N+cx]))continue;
+        const ng=gs[ci]+(dx&&dy?1.414:1);
+        if(ng<gs[ni]){gs[ni]=ng;from[ni]=ci;push([ng+hf(nx,ny),ni]);}
+      }
     }
-
-    // 2. East Lake Causeway (x ~ 69.8, y = 50.0)
-    if((cx<67.5&&tx>71.5)||(cx>71.5&&tx<67.5)){
-      if(cx<67.5){pts.push({x:65.5,y:50.0},{x:73.5,y:50.0});cx=73.5;cy=50.0;}
-      else{pts.push({x:73.5,y:50.0},{x:65.5,y:50.0});cx=65.5;cy=50.0;}
+    if(!found){bot.waypoints=[{x:tx,y:ty}];return;}
+    const cells=[];for(let i=ei;i!==-1;i=from[i])cells.push({x:(i%N)+.5,y:((i/N)|0)+.5});
+    cells.reverse();
+    // string pulling: keep only corners that are needed
+    const pts=[];let ax=bot.x,ay=bot.y,k=0;
+    while(k<cells.length){
+      let far=k;
+      for(let j=cells.length-1;j>k;j--){if(this.lineClear(ax,ay,cells[j].x,cells[j].y)){far=j;break;}}
+      pts.push(cells[far]);ax=cells[far].x;ay=cells[far].y;k=far+1;
     }
-
-    // 3. Northeast Brook Bridge (x = 74.0, y = 33.0)
-    if(cy<44&&ty<44&&((cx<72.0&&tx>76.0)||(cx>76.0&&tx<72.0))){
-      if(cx<72.0){pts.push({x:70.5,y:33.0},{x:77.5,y:33.0});cx=77.5;cy=33.0;}
-      else{pts.push({x:77.5,y:33.0},{x:70.5,y:33.0});cx=70.5;cy=33.0;}
-    }
-
-    // 4. South Main River Bridge (x = 50.0, y = 66.0)
-    if((cy<64.2&&ty>67.8)||(cy>67.8&&ty<64.2)){
-      if(cy<64.2){pts.push({x:50.0,y:62.2},{x:50.0,y:69.8});cx=50.0;cy=69.8;}
-      else{pts.push({x:50.0,y:69.8},{x:50.0,y:62.2});cx=50.0;cy=62.2;}
-    }
-
     pts.push({x:tx,y:ty});
     bot.waypoints=pts;
   }
@@ -244,8 +283,8 @@ class BotManager{
         }
       }
       bot.status='To Northern Shrine';
-      bot.targetObj={kind:'shrine',x:50,y:18};
-      this.planRoute(bot,50+(bot.id%2===0?-1.5:1.5),19.2);
+      bot.targetObj={kind:'shrine',x:api.SHRINE.x,y:api.SHRINE.y+1};
+      this.planRoute(bot,api.SHRINE.x+(bot.id%2===0?-1.5:1.5),api.SHRINE.y+2.6);
       bot.state='MOVE';
       return;
     }
@@ -260,9 +299,8 @@ class BotManager{
 
     const doFish=bot.questStage===4||bot.rng()<0.55;
     if(doFish){
-      const spots=bot.preferredLake==='west'
-        ?[{x:26.5,y:48.5,wx:24.5,wy:48.5,face:'left'},{x:26.5,y:51.5,wx:24.5,wy:51.5,face:'left'}]
-        :[{x:73.5,y:48.5,wx:75.5,wy:48.5,face:'right'},{x:73.5,y:51.5,wx:75.5,wy:51.5,face:'right'}];
+      const spots=(api.fishSpots&&api.fishSpots[bot.preferredLake==='west'?'west':'east'])||[];
+      if(!spots.length){bot.state='THINK';bot.stateTimer=1.5;return;}
       const sp=spots[bot.id%spots.length];
       bot.status='Lake Fishing';
       bot.targetObj={kind:'fish_spot',wx:sp.wx,wy:sp.wy,face:sp.face};
@@ -320,7 +358,7 @@ class BotManager{
       bot.stateTimer=2.2;
       if(bot.inv.crystal>=2)bot.inv.crystal-=2;
       bot.questStage=3;
-      api.fx.push({x:50,y:17.2,t:0,big:true});
+      api.fx.push({x:api.SHRINE.x,y:api.SHRINE.y+.2,t:0,big:true});
       this.say(bot,'Offered crystals at the Shrine!');
       return;
     }
