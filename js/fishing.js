@@ -1,5 +1,5 @@
 /* Pixel World — Native Atlas Fishing System & Fish Shadow Engine (js/fishing.js)
-   Synchronized with assets/sheets/player_fish_idle.webp & player_fish_cast.webp. */
+   Synchronized with assets/sheets/player_idle_staff.webp & player_fish_rod.webp. */
 (function(){
 'use strict';
 const PW=window.PW=window.PW||{};
@@ -460,13 +460,13 @@ class FishingSystem{
       ?(api.screenPos(this.bobber.x,this.bobber.y).x<api.screenPos(player.x,player.y).x)
       :(player.sideDir==='left');
 
-    if(this.state==='CAST'&&AS&&AS.anim('player_fish_cast')){
-      const fps=AS.anim('player_fish_cast').e.n/CAST_TIME;
-      return{id:'player_fish_cast',once:true,t:this.stateElapsed,fps,flip};
+    if(this.state==='CAST'&&AS&&AS.anim('player_fish_rod')){
+      const fps=AS.anim('player_fish_rod').e.n/CAST_TIME;
+      return{id:'player_fish_rod',once:true,t:this.stateElapsed,fps,flip};
     }
-    if(AS&&AS.anim('player_fish_idle')){
+    if(AS&&AS.anim('player_idle_staff')){
       const fps=this.state==='FIGHT'?14:8;
-      return{id:'player_fish_idle',once:false,fps,flip};
+      return{id:'player_idle_staff',once:false,fps,flip};
     }
     return null;
   }
@@ -478,15 +478,16 @@ class FishingSystem{
     const bp=api.screenPos(this.bobber.x,this.bobber.y);
     const flip=bp.x<pp.x;
     const pa=this.getAtlasAnim(player);
-    const animId=pa?pa.id:'player_fish_idle';
+    const animId=pa?pa.id:'player_idle_staff';
     const animAsset=AS&&AS.anim(animId);
     const frameTime=pa&&pa.once?pa.t:Math.max(0,elapsed-(player.animT0||elapsed));
     const frame=animAsset&&SP?SP.frame(animId,frameTime,pa&&pa.fps?pa.fps:undefined):null;
     const tip=frame?detectFrameTip(animId,frame.i):null;
     if(tip&&animAsset){
       const scale=1/(animAsset.e.scale||1);
+      const mirror=animAsset.e.faces==='left'?!flip:flip;   // sheets tagged faces:'left' are mirrored the other way round (see sprites.js)
       return{
-        x:pp.x+(flip?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale,
+        x:pp.x+(mirror?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale,
         y:pp.y+(tip.y-animAsset.e.ay)*scale
       };
     }
@@ -573,7 +574,7 @@ class FishingSystem{
     c.fillStyle=wg;c.fillRect(w*0.44,0,w*0.56,h);
     c.fillStyle='#5ec8e5';c.fillRect(w*0.44-4,0,8,h);
 
-    const states=['player_fish_idle','player_fish_cast','player_fish_idle','player_fish_cast'];
+    const states=['player_idle_staff','player_fish_rod','player_idle_staff','player_fish_rod'];
     const activeAnim=states[animIndex%states.length];
     const pxX=74,pxY=136;
     if(SP){

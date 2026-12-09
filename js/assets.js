@@ -31,7 +31,7 @@ function load(id,entry){
         }
         const fw=Math.floor(im.naturalWidth/cols),fh=Math.floor(im.naturalHeight/rows);
         const n=Number(entry.n||cols*rows),targetH=Number(entry.targetH||fh);
-        e=Object.assign({},entry,{fw,fh,n,cols,scale:fh/targetH,ax:fw/2,ay:fh});
+        e=Object.assign({},entry,{fw,fh,n,cols,scale:fh/targetH,ax:fw/2,ay:entry.footY!=null?entry.footY:fh}); // footY = sole row inside the cell (default: bottom edge)
         delete e.autoGrid;delete e.targetH;delete e.deMatte;
       }
       const w=e.fw?e.fw*e.cols:e.w;

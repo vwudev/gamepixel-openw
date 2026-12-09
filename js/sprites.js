@@ -36,7 +36,9 @@ S.anim=function(ctx,id,t,x,y,o){
   let alpha=o.alpha==null?1:o.alpha;
   if(e.fade){const d=Math.min(f.i,e.n-1-f.i);if(d<e.fade)alpha*=(d+1)/(e.fade+1);}
   ctx.save();ctx.globalAlpha=alpha;if(e.blend==='add')ctx.globalCompositeOperation='lighter';
-  ctx.translate(Math.round(x),Math.round(y));if(o.flip)ctx.scale(-1,1);
+  ctx.translate(Math.round(x),Math.round(y));
+  // o.flip = 'game wants the character looking LEFT'. Legacy sheets look right; sheets tagged faces:'left' (player_walk_side, chop, mine, ...) are mirrored the other way round.
+  if(e.faces==='left'?!o.flip:o.flip)ctx.scale(-1,1);
   const sx=col*e.fw,sy=row*e.fh;
   if(sx<0||sy<0||sx+e.fw>f.a.im.naturalWidth||sy+e.fh>f.a.im.naturalHeight){ctx.restore();return false;}
   ctx.imageSmoothingEnabled=false;

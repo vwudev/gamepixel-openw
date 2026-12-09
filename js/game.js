@@ -52,7 +52,7 @@ const player={
   x:SPAWN.x,y:SPAWN.y,px:0,py:0,face:'down',sideDir:'right',walk:0,
   hp:100,maxHp:100,invuln:0,
   inventory:{},hotbar:['fishing_rod','berries',null,null,null,null,null,null],slot:0,
-  target:null,action:null,dialogue:false,tonic:0,sprint:false,wphase:0,animId:'player_walk_down_b',animT0:0
+  target:null,action:null,dialogue:false,tonic:0,sprint:false,wphase:0,animId:'player_walk_down',animT0:0
 };
 const cam={x:0,y:0,init:false};
 
@@ -304,25 +304,32 @@ function drawFarmPlot(fp){
   }
 }
 
-// Player Directional Animation Selector (_a = Left, _b = Right)
+// Player animation selector. Sheets: assets/sheets/player_*.webp (see assets/atlas.js, built by tools/build_player_sheets.py).
+//   idle   : player_idle_down / player_idle_up (looping); sideways idle = frame 0 of player_walk_side
+//   walk   : player_walk_down / player_walk_up / player_walk_side
+//   sprint : player_carry_walk_down (down) / player_gather_up (up) / player_walk_side played faster (sideways)
+//   action : player_chop (tree) / player_mine (rock, crystal) / player_gathering (bush, other)
+//   talk   : player_greeting      fishing: player_fish_rod (cast) + player_idle_staff (wait/fight), see js/fishing.js
+// o.flip = "character should look LEFT"; sprites.js mirrors sheets tagged faces:'left' accordingly.
 const ONCE_FPS_MIN=10,ONCE_FPS_MAX=24,SPRINT_ANIM_RATE=1.5;
 const ACTION_ANIM={tree:'player_chop',rock:'player_mine',crystal:'player_mine'};
+const PLAYER_ANIM={idleDown:'player_idle_down',idleUp:'player_idle_up',walkDown:'player_walk_down',walkUp:'player_walk_up',walkSide:'player_walk_side',
+  runDown:'player_carry_walk_down',runUp:'player_gather_up',greeting:'player_greeting',gathering:'player_gathering',attack:'player_attack_sword'};
 function playerAnim(){
   const fishAnim=PW.fishing&&PW.fishing.system?PW.fishing.system.getAtlasAnim(player):null;
   if(fishAnim)return fishAnim;
 
-  const a=player.action;
+  const a=player.action,PA=PLAYER_ANIM;
   const isLeft=(player.face==='left'||(player.face!=='right'&&player.sideDir==='left'));
-  const suf=isLeft?'_a':'_b';
   const o={flip:false};
   let id;
 
   if(player.dialogue){
-    id='player_greeting';
+    id=PA.greeting;
     o.flip=isLeft;
   }else if(a){
     const actKey=ACTION_ANIM[a.target&&a.target.kind];
-    id=(actKey&&AS.anim(actKey))?actKey:'player_gathering';
+    id=(actKey&&AS.anim(actKey))?actKey:PA.gathering;
     if(id===actKey){
       o.once=true;o.t=a.time;o.fps=Math.max(ONCE_FPS_MIN,Math.min(ONCE_FPS_MAX,AS.anim(id).e.n/Math.max(.05,a.total)));
       o.flip=a.flip;
@@ -331,20 +338,20 @@ function playerAnim(){
     }
   }else if(player.walk>0){
     if(player.face==='up'){
-      id='player_walk_up'+suf;
+      id=player.sprint&&AS.anim(PA.runUp)?PA.runUp:PA.walkUp;
       o.vert=true;
     }else if(player.face==='down'){
-      id='player_walk_down'+suf;
+      id=player.sprint&&AS.anim(PA.runDown)?PA.runDown:PA.walkDown;
       o.vert=true;
     }else{
-      id=(player.sprint?'player_run':'player_walk')+suf;
+      id=PA.walkSide;o.flip=isLeft;
+      const w=AS.anim(id);
+      if(player.sprint&&w)o.fps=(w.e.fps||12)*SPRINT_ANIM_RATE;
     }
   }else{
-    // Idle uses frame 0 of the active directional sheet (_a left / _b right)
-    if(player.face==='up')id='player_walk_up'+suf;
-    else if(player.face==='left'||player.face==='right')id='player_walk'+suf;
-    else id='player_walk_down'+suf;
-    o.idle=true;
+    if(player.face==='up')id=PA.idleUp;
+    else if(player.face==='left'||player.face==='right'){id=PA.walkSide;o.flip=isLeft;o.idle=true;}   // sideways: hold frame 0
+    else id=PA.idleDown;
   }
   o.id=id;
   return o;
@@ -370,7 +377,7 @@ function drawNpc(){
 
 function drawAngler(){
   const p=screenPos(anglerNpc.x,anglerNpc.y);SP.shadow(ctx,p.x,p.y,15);
-  if(!SP.anim(ctx,'player_fish_idle',elapsed,p.x,p.y,{phase:0.4}))character(anglerNpc.x,anglerNpc.y,'down',false,'#2563eb','#1e3a8a');
+  if(!SP.anim(ctx,'player_idle_staff',elapsed,p.x,p.y,{phase:0.4}))character(anglerNpc.x,anglerNpc.y,'down',false,'#2563eb','#1e3a8a');
   ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle=C.outline;
   ctx.strokeText(anglerNpc.name,Math.round(p.x),Math.round(p.y)-66);ctx.fillStyle='#7dd3fc';ctx.fillText(anglerNpc.name,Math.round(p.x),Math.round(p.y)-66);ctx.textAlign='left';
 }
@@ -1011,7 +1018,7 @@ function toggleFishReviewModal(){
   $('fishReviewModal').hidden=!fishRevOpen;
   if(fishRevOpen){
     const meta=$('fishReviewMeta');
-    if(meta)meta.innerHTML='<b>Native Atlas Sheets:</b> player_fish_idle, player_fish_cast (autoGrid calibrated)<br><b>Shadow Classes (4):</b> Small (11px), Medium (16px), Large (23px), Rare (21px + Cyan Glow)';
+    if(meta)meta.innerHTML='<b>Native Atlas Sheets:</b> player_idle_staff, player_fish_rod (autoGrid calibrated)<br><b>Shadow Classes (4):</b> Small (11px), Medium (16px), Large (23px), Rare (21px + Cyan Glow)';
     if(fishSys)fishSys.renderReviewBoard($('fishReviewCanvas'),fishRevAnimIdx,elapsed);
   }
 }

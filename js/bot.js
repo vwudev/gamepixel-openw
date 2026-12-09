@@ -117,7 +117,7 @@ class BotManager{
         sideDir:'right',
         walk:0,
         wphase:rng()*4,
-        animId:'player_walk_down_b',
+        animId:'player_walk_down',
         animT0:0,
         preferredLake:spot.lake,
         questStage:startStage,
@@ -517,9 +517,9 @@ class BotManager{
 
     SP.shadow(ctx,p.x,p.y,14);
 
+    // same sheets as the player (assets/sheets/player_*.webp); flip = "look LEFT", sprites.js mirrors faces:'left' sheets
     const isLeft=(bot.face==='left'||(bot.face!=='right'&&bot.sideDir==='left'));
-    const suf=isLeft?'_a':'_b';
-    let id='player_walk_down'+suf,flip=false,vert=false,idle=false;
+    let id='player_idle_down',flip=false,vert=false,idle=false;
 
     if(bot.state==='CHAT'){
       id='player_greeting';
@@ -530,15 +530,16 @@ class BotManager{
       id=AS&&AS.anim(cand)?cand:'player_gathering';
       flip=isLeft;
     }else if(bot.state==='FISHING'){
-      id='player_fish_idle';
+      id='player_idle_staff';
       flip=isLeft;
     }else if(bot.walk>0){
-      if(bot.face==='up'){id='player_walk_up'+suf;vert=true;}
-      else if(bot.face==='down'){id='player_walk_down'+suf;vert=true;}
-      else id='player_walk'+suf;
+      if(bot.face==='up'){id='player_walk_up';vert=true;}
+      else if(bot.face==='down'){id='player_walk_down';vert=true;}
+      else{id='player_walk_side';flip=isLeft;}
+    }else if(bot.face==='left'||bot.face==='right'){
+      id='player_walk_side';flip=isLeft;idle=true;        // sideways idle: hold frame 0
     }else{
-      id=(bot.face==='up'?'player_walk_up':'player_walk_down')+suf;
-      idle=true;
+      id=bot.face==='up'?'player_idle_up':'player_idle_down';
     }
 
     if(id!==bot.animId){bot.animId=id;bot.animT0=elapsed;}
