@@ -1,11 +1,5 @@
-/* Pixel World P8.1 — Native Atlas Fishing System & Fish Shadow Engine (js/fishing.js)
-   Uses native 96x144 (scale 2.304) fishing sprite sheets from assets/sheets/:
-   - player_fish_cast
-   - player_fish_idle
-   - player_fish_wait
-   - player_fish_reel
-   Includes pixel-accurate rod-tip detection with safe fallback, underwater fish shadows,
-   and the green-zone FIGHT minigame. */
+/* Pixel World — Native Atlas Fishing System & Fish Shadow Engine (js/fishing.js)
+   Synchronized with assets/sheets/player_fish_idle.webp & player_fish_cast.webp. */
 (function(){
 'use strict';
 const PW=window.PW=window.PW||{};
@@ -41,15 +35,15 @@ function detectFrameTip(animId,frameIndex){
   if(frames===undefined){
     try{
       const cv=document.createElement('canvas');
-      cv.width=im.naturalWidth;
-      cv.height=im.naturalHeight;
+      cv.width=im.naturalWidth||im.width;
+      cv.height=im.naturalHeight||im.height;
       const c=cv.getContext('2d',{willReadFrequently:true});
       c.drawImage(im,0,0);
       const pixels=c.getImageData(0,0,cv.width,cv.height).data;
       frames=new Array(e.n);
       for(let i=0;i<e.n;i++){
-        const ox=(i%e.cols)*e.fw,oy=((i/e.cols)|0)+(e.row0||0);
-        const y0=oy*e.fh+Math.floor(e.fh*0.36),y1=oy*e.fh+Math.floor(e.fh*0.94);
+        const ox=(i%e.cols)*e.fw,oy=Math.floor(i/e.cols)+(e.row0||0);
+        const y0=oy*e.fh+Math.floor(e.fh*0.28),y1=oy*e.fh+Math.floor(e.fh*0.92);
         let minX=e.fw,maxX=-1,minY=0,maxY=0;
         for(let y=y0;y<y1;y++){
           for(let x=0;x<e.fw;x++){
@@ -69,9 +63,6 @@ function detectFrameTip(animId,frameIndex){
   return frames?frames[frameIndex%frames.length]||null:null;
 }
 
-// ============================================================================
-// 1. PROCEDURAL UNDERWATER FISH SHADOWS (Small / Medium / Large / Rare)
-// ============================================================================
 class FishShadowPool{
   constructor(){
     this.shadows=[];
@@ -199,12 +190,9 @@ class FishShadowPool{
   }
 }
 
-// ============================================================================
-// 2. FISHING CONTROLLER (NATIVE ATLAS SHEETS + SPOT PREVIEW + FIGHT MINIGAME)
-// ============================================================================
 class FishingSystem{
   constructor(){
-    this.state='IDLE'; // IDLE | CAST | WAIT | BITE | FIGHT | CATCH
+    this.state='IDLE';
     this.timer=0;
     this.stateElapsed=0;
     this.bobber={x:0,y:0};
@@ -292,7 +280,10 @@ class FishingSystem{
       return true;
     }
     const dx=((spot.x-spot.y)-(player.x-player.y))*32;
-    if(Math.abs(dx)>4)player.face=dx<0?'left':'right';
+    if(Math.abs(dx)>4){
+      player.face=dx<0?'left':'right';
+      player.sideDir=player.face;
+    }
 
     this.bobber={x:spot.x,y:spot.y};
     this.ripple=0;
@@ -467,21 +458,15 @@ class FishingSystem{
     const AS=PW.assets,api=PW.worldApi;
     const flip=api
       ?(api.screenPos(this.bobber.x,this.bobber.y).x<api.screenPos(player.x,player.y).x)
-      :(player.face==='left');
+      :(player.sideDir==='left');
 
     if(this.state==='CAST'&&AS&&AS.anim('player_fish_cast')){
       const fps=AS.anim('player_fish_cast').e.n/CAST_TIME;
       return{id:'player_fish_cast',once:true,t:this.stateElapsed,fps,flip};
     }
-    if(this.state==='WAIT'&&AS&&AS.anim('player_fish_wait')){
-      return{id:'player_fish_wait',once:false,flip};
-    }
-    if(this.state==='BITE'&&AS&&AS.anim('player_fish_idle')){
-      return{id:'player_fish_idle',once:false,flip:!flip}; // sheet is drawn facing left, unlike cast/wait/reel
-    }
-    if((this.state==='FIGHT'||this.state==='CATCH')&&AS&&AS.anim('player_fish_reel')){
-      const fps=this.state==='FIGHT'?16:12;
-      return{id:'player_fish_reel',once:false,fps,flip};
+    if(AS&&AS.anim('player_fish_idle')){
+      const fps=this.state==='FIGHT'?14:8;
+      return{id:'player_fish_idle',once:false,fps,flip};
     }
     return null;
   }
@@ -493,16 +478,15 @@ class FishingSystem{
     const bp=api.screenPos(this.bobber.x,this.bobber.y);
     const flip=bp.x<pp.x;
     const pa=this.getAtlasAnim(player);
-    const animId=pa?pa.id:'player_fish_wait';
+    const animId=pa?pa.id:'player_fish_idle';
     const animAsset=AS&&AS.anim(animId);
     const frameTime=pa&&pa.once?pa.t:Math.max(0,elapsed-(player.animT0||elapsed));
-    const frame=animAsset&&SP?SP.frame(animId,frameTime,pa&&pa.once?pa.fps:undefined):null;
+    const frame=animAsset&&SP?SP.frame(animId,frameTime,pa&&pa.fps?pa.fps:undefined):null;
     const tip=frame?detectFrameTip(animId,frame.i):null;
-    const eff=pa?pa.flip:flip;
     if(tip&&animAsset){
       const scale=1/(animAsset.e.scale||1);
       return{
-        x:pp.x+(eff?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale,
+        x:pp.x+(flip?animAsset.e.ax-tip.x:tip.x-animAsset.e.ax)*scale,
         y:pp.y+(tip.y-animAsset.e.ay)*scale
       };
     }
@@ -589,7 +573,7 @@ class FishingSystem{
     c.fillStyle=wg;c.fillRect(w*0.44,0,w*0.56,h);
     c.fillStyle='#5ec8e5';c.fillRect(w*0.44-4,0,8,h);
 
-    const states=['player_fish_idle','player_fish_cast','player_fish_wait','player_fish_reel'];
+    const states=['player_fish_idle','player_fish_cast','player_fish_idle','player_fish_cast'];
     const activeAnim=states[animIndex%states.length];
     const pxX=74,pxY=136;
     if(SP){
@@ -599,8 +583,7 @@ class FishingSystem{
     c.fillStyle='#4ade80';c.font='bold 10px ui-monospace,monospace';
     c.fillText(activeAnim,16,158);
     c.fillStyle='#94a3b8';
-    const ea=PW.assets&&PW.assets.anim(activeAnim);
-    c.fillText('96×144 · scale: '+(ea?ea.e.scale:'?'),16,172);
+    c.fillText('Auto-calibrated WebP sheet',16,172);
 
     const tipX=pxX+18,tipY=pxY-46,bx=220,by=96;
     c.strokeStyle='rgba(244,241,222,0.9)';c.lineWidth=1.2;
