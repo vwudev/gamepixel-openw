@@ -6,7 +6,7 @@
 'use strict';
 const PW=window.PW=window.PW||{};
 const atlas=window.PW_ATLAS||{stills:{},anims:{}};
-const A={_srcs:{},atlas,images:{},failed:[],total:0,done:0,ready:false,base:'assets/'};
+const A={_srcs:{},atlas,images:{},animEntries:{},failed:[],total:0,done:0,ready:false,base:'assets/'};
 function load(id,entry){
   A.total++;
   // one Image per file: several anims may share one sheet (e.g. fishing/chr001_fishing.png)
@@ -20,15 +20,28 @@ function load(id,entry){
   return p.then(im=>{
     if(!im){A.failed.push(id);console.warn('[assets] failed to load',id,entry.src);}
     else{
-      // validate: decoded size must match what the atlas promises, otherwise treat as invalid
-      const w=entry.fw?entry.fw*entry.cols:entry.w;
-      const h=entry.fh?entry.fh*(entry.row0||0)+entry.fh*Math.ceil(entry.n/entry.cols):entry.h;
-      const badW=entry.fw?im.naturalWidth<w:im.naturalWidth!==entry.w;
-      const badH=entry.fh?im.naturalHeight<h:entry.h?im.naturalHeight!==entry.h:false;
+      // Resolve horizontal sprite strips and declared multi-row grids to concrete frame geometry.
+      let e=entry;
+      if(entry.autoGrid||(!entry.fw&&entry.cols&&entry.rows&&entry.n)){
+        const cols=Number(entry.cols||1),rows=Number(entry.rows||1);
+        if(!Number.isInteger(cols)||cols<1||!Number.isInteger(rows)||rows<1||im.naturalWidth<cols||im.naturalHeight<rows){
+          A.failed.push(id+' (invalid autoGrid)');
+          console.warn('[assets] invalid autoGrid',id,{cols,rows,width:im.naturalWidth,height:im.naturalHeight});
+          A.done++;return;
+        }
+        const fw=Math.floor(im.naturalWidth/cols),fh=Math.floor(im.naturalHeight/rows);
+        const n=Number(entry.n||cols*rows),targetH=Number(entry.targetH||fh);
+        e=Object.assign({},entry,{fw,fh,n,cols,scale:fh/targetH,ax:fw/2,ay:fh});
+        delete e.autoGrid;delete e.targetH;delete e.deMatte;
+      }
+      const w=e.fw?e.fw*e.cols:e.w;
+      const h=e.fh?e.fh*(e.row0||0)+e.fh*Math.ceil(e.n/e.cols):e.h;
+      const badW=e.fw?im.naturalWidth<w: e.w?im.naturalWidth!==e.w:false;
+      const badH=e.fh?im.naturalHeight<h:e.h?im.naturalHeight!==e.h:false;
       if(!im.naturalWidth||!im.naturalHeight||badW||badH){
         A.failed.push(id+' (size mismatch)');
         console.warn('[assets] invalid size',id,{expected:[w,h],actual:[im.naturalWidth,im.naturalHeight]});
-      } else A.images[id]=im;
+      } else {A.images[id]=im;if(id.startsWith('a:'))A.animEntries[id.slice(2)]=e;}
     }
     A.done++;
   });
@@ -40,7 +53,7 @@ A.start=function(){
   return Promise.all(jobs).then(()=>{A.ready=true;});
 };
 A.still=id=>{const e=atlas.stills[id],im=A.images['s:'+id];return e&&im?{e,im}:null;};
-A.anim=id=>{const e=atlas.anims[id],im=A.images['a:'+id];return e&&im?{e,im}:null;};
+A.anim=id=>{const e=A.animEntries[id]||atlas.anims[id],im=A.images['a:'+id];return e&&im?{e,im}:null;};
 A.url=id=>{const e=atlas.stills[id];return e?A.base+e.src:'';};
 A.status=()=>A.total?`${A.done-A.failed.length}/${A.total} assets${A.failed.length?' ('+A.failed.length+' failed)':''}`:'no assets';
 PW.assets=A;
