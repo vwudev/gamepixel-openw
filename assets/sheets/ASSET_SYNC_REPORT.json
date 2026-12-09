@@ -1,0 +1,206 @@
+{
+  "policy": "All source frames retained; no frame removed because no redundant frames were proven safe to delete.",
+  "packing": "row-major grid, maximum 16 columns, lossless WebP, nearest-neighbor resize",
+  "animations": {
+    "player_idle": {
+      "frames": 26,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 2,
+      "sheet": "sheets/player_idle.webp"
+    },
+    "player_walk": {
+      "frames": 67,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 5,
+      "sheet": "sheets/player_walk.webp"
+    },
+    "player_run": {
+      "frames": 21,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 2,
+      "sheet": "sheets/player_run.webp"
+    },
+    "player_greeting": {
+      "frames": 35,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 3,
+      "sheet": "sheets/player_greeting.webp"
+    },
+    "player_gathering": {
+      "frames": 39,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 3,
+      "sheet": "sheets/player_gathering.webp"
+    },
+    "moss_idle": {
+      "frames": 20,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 2,
+      "sheet": "sheets/moss_idle.webp"
+    },
+    "deer_idle": {
+      "frames": 26,
+      "frame_size": [
+        96,
+        128
+      ],
+      "columns": 16,
+      "rows": 2,
+      "sheet": "sheets/deer_idle.webp"
+    },
+    "deer_walk": {
+      "frames": 40,
+      "frame_size": [
+        96,
+        128
+      ],
+      "columns": 16,
+      "rows": 3,
+      "sheet": "sheets/deer_walk.webp"
+    },
+    "tree_sway": {
+      "frames": 37,
+      "frame_size": [
+        192,
+        192
+      ],
+      "columns": 16,
+      "rows": 3,
+      "sheet": "sheets/tree_sway.webp"
+    },
+    "bush_sway": {
+      "frames": 32,
+      "frame_size": [
+        128,
+        128
+      ],
+      "columns": 16,
+      "rows": 2,
+      "sheet": "sheets/bush_sway.webp"
+    },
+    "campfire": {
+      "frames": 48,
+      "frame_size": [
+        96,
+        128
+      ],
+      "columns": 16,
+      "rows": 3,
+      "sheet": "sheets/campfire.webp"
+    },
+    "fireflies": {
+      "frames": 30,
+      "frame_size": [
+        160,
+        160
+      ],
+      "columns": 16,
+      "rows": 2,
+      "sheet": "sheets/fireflies.webp"
+    },
+    "player_walk_down": {
+      "frames": 15,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 15,
+      "rows": 1,
+      "sheet": "sheets/player_walk_down.webp"
+    },
+    "player_walk_up": {
+      "frames": 14,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 14,
+      "rows": 1,
+      "sheet": "sheets/player_walk_up.webp"
+    },
+    "player_chop": {
+      "frames": 15,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 15,
+      "rows": 1,
+      "sheet": "sheets/player_chop.webp"
+    },
+    "player_mine": {
+      "frames": 16,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 1,
+      "sheet": "sheets/player_mine.webp"
+    },
+    "player_fish_idle": {
+      "frames": 40,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 3,
+      "sheet": "sheets/player_fish_idle.webp"
+    },
+    "player_fish_cast": {
+      "frames": 40,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 3,
+      "sheet": "sheets/player_fish_cast.webp"
+    },
+    "player_fish_wait": {
+      "frames": 50,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 4,
+      "sheet": "sheets/player_fish_wait.webp"
+    },
+    "player_fish_reel": {
+      "frames": 50,
+      "frame_size": [
+        96,
+        144
+      ],
+      "columns": 16,
+      "rows": 4,
+      "sheet": "sheets/player_fish_reel.webp"
+    }
+  }
+}
