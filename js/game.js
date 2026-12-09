@@ -377,7 +377,7 @@ function drawNpc(){
 
 function drawAngler(){
   const p=screenPos(anglerNpc.x,anglerNpc.y);SP.shadow(ctx,p.x,p.y,15);
-  if(!SP.anim(ctx,'player_idle_staff',elapsed,p.x,p.y,{phase:0.4}))character(anglerNpc.x,anglerNpc.y,'down',false,'#2563eb','#1e3a8a');
+  if(!SP.anim(ctx,'npc_angler_finn_fishing',elapsed,p.x,p.y,{phase:0.4}))character(anglerNpc.x,anglerNpc.y,'down',false,'#2563eb','#1e3a8a');
   ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle=C.outline;
   ctx.strokeText(anglerNpc.name,Math.round(p.x),Math.round(p.y)-66);ctx.fillStyle='#7dd3fc';ctx.fillText(anglerNpc.name,Math.round(p.x),Math.round(p.y)-66);ctx.textAlign='left';
 }
