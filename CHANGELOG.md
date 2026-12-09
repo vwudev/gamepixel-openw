@@ -1,34 +1,23 @@
-# Changelog — Pixel World
+# CHANGELOG – PIXEL WORLD P9 (nền P8.1)
 
-## [P06] — World Expansion, Procedural Water, Fishing & Modern HUD
-### Added
-- **100×100 Isometric World Expansion (`js/game.js`):**
-  - Expanded map from `24×24` to `100×100` tiles using the native `64×32` 2:1 isometric renderer and offscreen ground bake (`buildGround`).
-  - Expanded **Central Village** (`(50,51)`) with 4 houses, perimeter fences, dirt plaza, interconnected roads, campfire, Elder Moss, and Angler Finn.
-  - Scaled up the **World Tree** (`2.35x`) and **Ancient Shrine** (`1.45x`) in the Northern Sacred Grove (`(50,11.5)`–`(50,17)`).
-  - Added **Western Mirror Lake**, **Eastern Sunburst Lake**, connecting winding river, northern brook, and 4 wooden bridges.
-- **Procedural Water Shader (`buildWater`, `drawWater`):**
-  - Automatic shoreline depth detection (`waterDepth === 1` shallow `#5ec8e5` with foam border vs `waterDepth === 2` deep `#247ba0`) with animated pixel wave ripples.
-- **3-Tier / 9-Fish Fishing System (`fishing`, `FISH_TABLE`):**
-  - Craftable `Fishing Rod` (`3 wood + 2 stone`) at the campfire.
-  - 4-state fishing loop: `CAST` (Bezier line + bobber) -> `WAIT` (2–5s) -> `BITE` (`!` alert + ripple + SFX) -> `CATCH` (`1.8s` window for PC & Mobile).
-  - Weighted loot table: Common 60% (`fish_minnow`, `fish_carp`, `fish_perch`, `fish_catfish`), Rare 30% (`fish_trout`, `fish_eel`, `fish_koi`), Legendary 10% (`fish_crystal`, `fish_spirit`).
-- **Modern Pixel HUD, Minimap & Quest Tracker (`index.html`, `js/game.js`):**
-  - Translucent `rgba(18,22,33,0.85)` HUD panels, 8-slot hotbar with rarity borders, top-right `OffscreenCanvas` Minimap with real-time entity dots, live Active Quest Tracker, and Quest Journal modal (`[Q]`).
+## A. Đồng bộ kích thước anim
+- `assets/atlas.js`: chỉnh scale/anchor 4 trạng thái câu cá (idle 1.6619, cast 1.3516, wait 1.3786, reel 1.3786) để cao bằng Player Idle (đầu–chân ≈ 52 px màn hình).
+- Chặt cây (`player_chop`) và đào đá (`player_mine`): thêm `fs` (scale theo từng frame) và `fax` (neo chân theo từng frame) → hết hiện tượng nhân vật phóng to/thu nhỏ giữa các frame. Không resize sprite sheet.
+- `js/sprites.js`: `S.anim` đọc `fs`/`fax` (không có thì chạy như cũ).
+- `js/fishing.js`: trạng thái BITE dùng `player_fish_idle` có lật hướng đúng; tính đầu cần theo hướng thực tế; nhãn bảng review hiển thị scale.
+- `js/bot.js`: bóng bot = bóng người chơi (15).
 
-### Preserved (Zero Regression)
-- Kept `assets/atlas.js`, `js/assets.js`, `js/sprites.js`, and `js/audio.js` intact.
-- Preserved all P3/P4/P5 animations (`player_chop`, `player_mine`, `player_walk_up/down`, `tree_sway`, `bush_sway`, `deer_idle/walk`, `fireflies`), WebAudio synthesis, and checksum save compatibility (`SAVE_VERSION = 4`, backward-compatible with `v2`/`v3`).
+## B. Bản đồ mới 150x150, cố định (hand-authored)
+- **Mới `js/worldmap.js`**: toàn bộ bố cục là dữ liệu cố định + sampler seed cố định → mọi lần chơi, mọi máy đều giống nhau.
+- Khu vực: World Tree & Shrine (bắc), Whispering Woods (tây bắc, trại tiều phu), Stonehold Quarry (đông bắc, cao nguyên đá + tinh thể + trại thợ mỏ), Sunburst Lake (đông), Hearthvale Village (trung tâm: quảng trường, 4 nhà, lửa trại, Elder Moss), Mirror Lake (tây, bến câu + Angler Finn), Sunfield Farmlands (6 ruộng có hàng rào, cổng, hàng cây trồng, 4 nhà nông), Silverrun River + cầu (nam), Riverside Hamlet (4 nhà, quảng trường), Moonpond Meadows, Dragonmere (đông nam, bến câu).
+- Đường: trục Bắc–Nam và Đông–Tây, đường lên mỏ, đường tới bến, lối vào từng nhà; cây xếp hàng dọc đường, rừng/đồng cỏ theo noise có khoảng trống tự nhiên, viền cây ngoài rìa.
+- Địa hình mới: đất ruộng, nền đá, bờ cát (overlay trong `tile()`), màu minimap tương ứng, minimap tự co theo MAP, nhãn khu vực mới.
+- **Không có cối xay gió**: chỉ dùng asset sẵn có, game chưa có sprite cối xay. Chỗ này có thể thay bằng asset khi bạn có file.
+- `js/game.js`: bỏ hàm sinh ngẫu nhiên cũ (lake/river/bridge/freeInZone…), dựng thế giới từ `PW.worldmap`; NPC, spawn, shrine, cầu, tài nguyên (cây/đá/berry/tinh thể), deer, đom đóm lấy từ layout; `PW.worldApi` thêm `SHRINE`, `fishSpots`, `botSpawns`.
+- `js/bot.js`: bỏ các điểm cố định của bản đồ cũ; spawn/điểm câu/shrine lấy từ layout; tìm đường bằng A* trên lưới đi được (dùng đúng `blockedAt` của game) + làm thẳng đường.
+- `js/dungeon.js`: cổng Rift chỉ xuất hiện trên cỏ/nền đá, không đè đường, ruộng, nhà, bờ nước, bến câu, shrine.
+- `index.html`: thêm `worldmap.js`, tăng cache version `p9a`.
 
-## P08e — Fishing, HUD & profile polish
-- Fixed sprite animation fallback when a fishing state asset is unavailable; strengthened asynchronous asset dimension validation for sprite sheets (width and required row height).
-- Reworked fishing feedback: visible underwater fish silhouettes, bobber shadow/ripple, face-aware rod placement, clearer bite prompt and a two-pull timing challenge.
-- Added a saved-character profile card to the title/index screen.
-- Added collapsible debug panel and fullscreen toggle; refreshed asset cache version.
-
-
-## P08f – Fishing sprite-sheet synchronization
-- Declared exact fishing sheet geometry (4500×1344; 25×8 cells; 180×168 px per frame) in both the fishing manifest and runtime atlas.
-- Added asynchronous asset validation for both width and height, frame-grid bounds, and exact declared sheet dimensions.
-- Hardened animation frame extraction against out-of-bounds source rectangles.
-- Removed the duplicate hand-drawn fishing rod; recalibrated the dynamic line extension from measured fishing-frame tip coordinates and added an underwater shadow.
+## Lưu ý
+- Đổi `mapSize` 100→150 nên save cũ sẽ về điểm spawn mới và reset tài nguyên (cơ chế legacy có sẵn); inventory, tiến trình giữ nguyên.
+- Gameplay không đổi.
