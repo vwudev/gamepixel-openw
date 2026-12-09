@@ -1,50 +1,8 @@
 {
-  "version": "P10_ASSET_SYNC",
+  "version": "P11_PLAYER_SHEETS",
   "policy": "All supplied frames retained; no frames removed. Geometry is resolved from the current image dimensions and declared grid.",
   "runtime": "js/assets.js resolves autoGrid and dimension-derived grid sheets to concrete frame geometry before js/sprites.js renders them.",
   "animations": {
-    "player_greeting": {
-      "sheet": "sheets/player_greeting.webp",
-      "image_size": [
-        1536,
-        432
-      ],
-      "frames": 35,
-      "frame_size": [
-        96,
-        144
-      ],
-      "columns": 16,
-      "rows": 3,
-      "scale": 2.304,
-      "anchor": [
-        48.0,
-        140
-      ],
-      "fps": 10.0,
-      "mode": "loop"
-    },
-    "player_gathering": {
-      "sheet": "sheets/player_gathering.webp",
-      "image_size": [
-        1536,
-        432
-      ],
-      "frames": 39,
-      "frame_size": [
-        96,
-        144
-      ],
-      "columns": 16,
-      "rows": 3,
-      "scale": 2.304,
-      "anchor": [
-        48.0,
-        140
-      ],
-      "fps": 10.0,
-      "mode": "loop"
-    },
     "moss_idle": {
       "sheet": "sheets/moss_idle.webp",
       "image_size": [
@@ -107,258 +65,6 @@
       ],
       "fps": 15.0,
       "mode": "loop"
-    },
-    "player_walk_a": {
-      "sheet": "sheets/player_walk_a.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 11,
-      "mode": "loop"
-    },
-    "player_walk_b": {
-      "sheet": "sheets/player_walk_b.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 11,
-      "mode": "loop"
-    },
-    "player_run_a": {
-      "sheet": "sheets/player_run_a.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 15,
-      "mode": "loop"
-    },
-    "player_run_b": {
-      "sheet": "sheets/player_run_b.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 15,
-      "mode": "loop"
-    },
-    "player_walk_down_a": {
-      "sheet": "sheets/player_walk_down_a.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 11,
-      "mode": "loop"
-    },
-    "player_walk_down_b": {
-      "sheet": "sheets/player_walk_down_b.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 11,
-      "mode": "loop"
-    },
-    "player_walk_up_a": {
-      "sheet": "sheets/player_walk_up_a.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 11,
-      "mode": "loop"
-    },
-    "player_walk_up_b": {
-      "sheet": "sheets/player_walk_up_b.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 11,
-      "mode": "loop"
-    },
-    "player_chop": {
-      "sheet": "sheets/player_chop.webp",
-      "image_size": [
-        1024,
-        128
-      ],
-      "frames": 8,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 8,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 12,
-      "mode": "once"
-    },
-    "player_mine": {
-      "sheet": "sheets/player_mine.webp",
-      "image_size": [
-        512,
-        64
-      ],
-      "frames": 8,
-      "frame_size": [
-        64,
-        64
-      ],
-      "columns": 8,
-      "rows": 1,
-      "scale": 1.0,
-      "anchor": [
-        32.0,
-        64
-      ],
-      "fps": 12,
-      "mode": "once"
-    },
-    "player_fish_idle": {
-      "sheet": "sheets/player_fish_idle.webp",
-      "image_size": [
-        768,
-        128
-      ],
-      "frames": 6,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 6,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 8,
-      "mode": "loop"
-    },
-    "player_fish_cast": {
-      "sheet": "sheets/player_fish_cast.webp",
-      "image_size": [
-        1024,
-        128
-      ],
-      "frames": 8,
-      "frame_size": [
-        128,
-        128
-      ],
-      "columns": 8,
-      "rows": 1,
-      "scale": 2.0,
-      "anchor": [
-        64.0,
-        128
-      ],
-      "fps": 10,
-      "mode": "once"
     },
     "npc_female_idle_down": {
       "sheet": "sheets/npc_female_idle_down.webp",
@@ -1220,6 +926,287 @@
       ],
       "fps": 0,
       "mode": "loop"
+    },
+    "player_idle_down": {
+      "sheet": "sheets/player_idle_down.webp",
+      "source": "master/characters/player/player_idle_down.webp",
+      "frames": 11,
+      "frame_size": [
+        115,
+        239
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        57.5,
+        239
+      ],
+      "fps": 6,
+      "mode": "loop",
+      "faces": null,
+      "note": "Idle, facing camera (blink) - facing DOWN"
+    },
+    "player_idle_up": {
+      "sheet": "sheets/player_idle_up.webp",
+      "source": "master/characters/player/player_idle_up.webp",
+      "frames": 11,
+      "frame_size": [
+        121,
+        244
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        60.5,
+        242
+      ],
+      "fps": 6,
+      "mode": "loop",
+      "faces": null,
+      "note": "Idle, back view - facing UP"
+    },
+    "player_walk_down": {
+      "sheet": "sheets/player_walk_down.webp",
+      "source": "master/characters/player/player_walk_down.webp",
+      "frames": 11,
+      "frame_size": [
+        116,
+        241
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        58.0,
+        240
+      ],
+      "fps": 12,
+      "mode": "loop",
+      "faces": null,
+      "note": "Walk, front view - facing DOWN"
+    },
+    "player_walk_up": {
+      "sheet": "sheets/player_walk_up.webp",
+      "source": "master/characters/player/player_walk_up.webp",
+      "frames": 11,
+      "frame_size": [
+        130,
+        245
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        65.0,
+        243
+      ],
+      "fps": 12,
+      "mode": "loop",
+      "faces": null,
+      "note": "Walk, back view - facing UP"
+    },
+    "player_walk_side": {
+      "sheet": "sheets/player_walk_side.webp",
+      "source": "master/characters/player/player_walk_side.webp",
+      "frames": 11,
+      "frame_size": [
+        122,
+        240
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        61.0,
+        239
+      ],
+      "fps": 12,
+      "mode": "loop",
+      "faces": "left",
+      "note": "Walk, side view (looks LEFT; mirrored for RIGHT, also used for sprint at higher fps)"
+    },
+    "player_carry_walk_down": {
+      "sheet": "sheets/player_carry_walk_down.webp",
+      "source": "master/characters/player/player_carry_walk_down.webp",
+      "frames": 11,
+      "frame_size": [
+        130,
+        243
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        65.0,
+        240
+      ],
+      "fps": 14,
+      "mode": "loop",
+      "faces": null,
+      "note": "Fast stride, front view - sprint DOWN"
+    },
+    "player_gather_up": {
+      "sheet": "sheets/player_gather_up.webp",
+      "source": "master/characters/player/player_gather_up.webp",
+      "frames": 11,
+      "frame_size": [
+        153,
+        254
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        76.5,
+        250
+      ],
+      "fps": 14,
+      "mode": "loop",
+      "faces": null,
+      "note": "Fast stride, back view - sprint UP"
+    },
+    "player_chop": {
+      "sheet": "sheets/player_chop.webp",
+      "source": "master/characters/player/player_chop.webp",
+      "frames": 11,
+      "frame_size": [
+        184,
+        266
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        92.0,
+        265
+      ],
+      "fps": 12,
+      "mode": "once",
+      "faces": "left",
+      "note": "Chop tree with axe (one-shot, looks LEFT)"
+    },
+    "player_mine": {
+      "sheet": "sheets/player_mine.webp",
+      "source": "master/characters/player/player_mine.webp",
+      "frames": 11,
+      "frame_size": [
+        195,
+        270
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        97.5,
+        266
+      ],
+      "fps": 12,
+      "mode": "once",
+      "faces": "left",
+      "note": "Mine rock/ore with pickaxe (one-shot, looks LEFT)"
+    },
+    "player_gathering": {
+      "sheet": "sheets/player_gathering.webp",
+      "source": "master/characters/player/player_gathering.webp",
+      "frames": 11,
+      "frame_size": [
+        175,
+        251
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        87.5,
+        249
+      ],
+      "fps": 10,
+      "mode": "loop",
+      "faces": "left",
+      "note": "Gather / pick berries (looks LEFT)"
+    },
+    "player_greeting": {
+      "sheet": "sheets/player_greeting.webp",
+      "source": "master/characters/player/player_greeting.webp",
+      "frames": 11,
+      "frame_size": [
+        115,
+        242
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        57.5,
+        241
+      ],
+      "fps": 8,
+      "mode": "loop",
+      "faces": "left",
+      "note": "Greeting / dialogue idle (looks slightly LEFT)"
+    },
+    "player_fish_rod": {
+      "sheet": "sheets/player_fish_rod.webp",
+      "source": "master/characters/player/player_fish_rod.webp",
+      "frames": 11,
+      "frame_size": [
+        201,
+        259
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        100.5,
+        258
+      ],
+      "fps": 10,
+      "mode": "once",
+      "faces": "left",
+      "note": "Fishing: cast the rod (one-shot, looks LEFT)"
+    },
+    "player_idle_staff": {
+      "sheet": "sheets/player_idle_staff.webp",
+      "source": "master/characters/player/player_idle_staff.webp",
+      "frames": 9,
+      "frame_size": [
+        211,
+        238
+      ],
+      "columns": 9,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        105.5,
+        237
+      ],
+      "fps": 8,
+      "mode": "loop",
+      "faces": "right",
+      "note": "Fishing: holding the rod while waiting (rod points RIGHT)"
+    },
+    "player_attack_sword": {
+      "sheet": "sheets/player_attack_sword.webp",
+      "source": "master/characters/player/player_attack_sword.webp",
+      "frames": 11,
+      "frame_size": [
+        256,
+        255
+      ],
+      "columns": 11,
+      "rows": 1,
+      "scale": 4.0,
+      "anchor": [
+        128.0,
+        253
+      ],
+      "fps": 14,
+      "mode": "once",
+      "faces": "left",
+      "note": "Sword attack (one-shot, looks LEFT) - not wired to combat yet"
     }
-  }
+  },
+  "player_policy": "Frame 12 (optimiser logo) removed from every player strip; 11 frames kept. Repacked on the real cell pitch, uniform body height."
 }
